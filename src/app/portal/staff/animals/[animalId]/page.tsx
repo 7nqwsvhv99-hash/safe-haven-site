@@ -647,13 +647,13 @@ export default async function AnimalProfilePage({
           <Link href="/portal/staff/care" className="whitespace-nowrap rounded-xl px-4 py-2 hover:bg-slate-50 hover:text-primary">Housing</Link>
         </nav>
 
-        <details id="overview" className="group mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <summary className="mb-6 flex cursor-pointer list-none items-center gap-3">
-            <PawPrint className="h-6 w-6 text-primary" />
-            <div><h2 className="text-2xl font-bold">Overview</h2><p className="text-sm text-muted-foreground">Staff-owned animal information. System formulas and linked-record infrastructure stay protected.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
-          </summary>
-
-          <form action={saveAnimal} className="space-y-8">
+        <form action={saveAnimal} className="mb-8 space-y-4">
+          <details id="overview" className="group scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+            <summary className="flex cursor-pointer list-none items-center gap-3">
+              <PawPrint className="h-6 w-6 text-primary" />
+              <div><h2 className="text-2xl font-bold">Overview</h2><p className="text-sm text-muted-foreground">Staff-owned animal information. System formulas and linked-record infrastructure stay protected.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-6 space-y-8">
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <label className="text-sm font-medium">Pet name<input name="petName" required defaultValue={asText(animal.fields["Pet Name"])} className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
               <label className="text-sm font-medium">Animal ID<input readOnly value={asText(animal.fields["Animal ID"])} className="mt-2 w-full rounded-xl border bg-slate-50 px-3 py-2.5 text-muted-foreground" /></label>
@@ -668,8 +668,11 @@ export default async function AnimalProfilePage({
             <div className="rounded-2xl bg-slate-50 p-4 text-sm text-muted-foreground">
               <strong>Current placement:</strong> {currentLocation || asText(animal.fields["Housing Type"]) || "Not assigned"}. Use Housing Management or Foster Management to change placement so the related records stay consistent.
             </div>
-            <details className="rounded-2xl bg-slate-50 p-4">
-              <summary className="cursor-pointer text-sm font-semibold">Additional animal, identification & adoption details</summary>
+            </div>
+          </details>
+
+            <details id="identification-adoption" className="group scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+              <summary className="flex cursor-pointer list-none items-center gap-3"><PawPrint className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Animal Identification &amp; Adoption Details</h2><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" /></summary>
               <div className="mt-4 space-y-4">
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   <label className="text-sm font-medium">Date of birth, if known<input name="dateOfBirth" type="date" defaultValue={asText(animal.fields["Date of Birth"]).slice(0,10)} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
@@ -688,8 +691,8 @@ export default async function AnimalProfilePage({
               </div>
             </details>
 
-            <details id="adoption-website-details" className="scroll-mt-48 rounded-2xl bg-slate-50 p-4">
-              <summary className="cursor-pointer text-sm font-semibold">Adoption & website details</summary>
+            <details id="adoption-website-details" className="group scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+              <summary className="flex cursor-pointer list-none items-center gap-3"><PawPrint className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Adoption &amp; Website Details</h2><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" /></summary>
               <div className="mt-4 space-y-4">
                 <div className="grid gap-4 md:grid-cols-3">
                   {[
@@ -715,8 +718,7 @@ export default async function AnimalProfilePage({
             </details>
 
             <button className="rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-sm hover:opacity-90">Save Animal Profile</button>
-          </form>
-        </details>
+        </form>
 
         <section id="care" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <details id="weight" className="group mb-6 scroll-mt-48 rounded-2xl border bg-white p-5">
