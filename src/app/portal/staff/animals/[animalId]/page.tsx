@@ -510,11 +510,13 @@ export default async function AnimalProfilePage({
     const currentLocation = asStrings(animalRecord.fields["Current Housing Location"])[0] || "";
     const followUpDate = field(formData, "followUpDate");
     const followUpNeeded = ["Needs Attention", "Urgent"].includes(alertLevel) || Boolean(followUpDate);
+    const needsVeterinarianReview = formData.get("needsVeterinarianReview") === "on";
+    const recordedAt = new Date().toISOString();
     const careRecord = await airtableCreate(
       TABLES.dailyCare,
       {
         Animal: [animalId],
-        "Date / Time": new Date().toISOString(),
+        "Date / Time": recordedAt,
         "Care Type": careType,
         ...(currentLocation ? { "Housing Location": [currentLocation] } : {}),
         "Completed By": current.displayName,
@@ -533,6 +535,21 @@ export default async function AnimalProfilePage({
       true
     );
 
+    if (needsVeterinarianReview) {
+      await airtableCreate(TABLES.medicalRecords, {
+        Animal: [animalId],
+        "Date / Time": recordedAt,
+        "Record Type": "Other",
+        "Clinical Event Type": "Other Clinical Note",
+        Source: "Animal Care Staff Review Request",
+        "Reason / Complaint": "Animal care staff requested veterinarian review.",
+        Notes: notes,
+        "Needs Veterinarian Review": true,
+        "Veterinary Review Status": "Pending Review",
+        "Entered By Role": current.roles.includes("Shelter Manager") ? "Shelter Manager" : current.roles.includes("Executive Director") ? "Executive Director" : "Animal Care Staff",
+      }, true);
+    }
+
     const file = formData.get("photo");
     if (careRecord && file instanceof File && file.size) {
       await airtableUploadAttachment(careRecord.id, CARE_PHOTO_FIELD_ID, file);
@@ -541,6 +558,7 @@ export default async function AnimalProfilePage({
     revalidatePath(`/portal/staff/animals/${animalId}`);
     revalidatePath("/portal/staff/animals");
     revalidatePath("/portal/staff/care");
+    revalidatePath("/portal/medical");
   }
 
   const status = asText(animal.fields["Adoption Status"]);
@@ -753,7 +771,7 @@ export default async function AnimalProfilePage({
               <label className="block text-sm font-medium">Administration notes, if needed<textarea name="medicationNotes" rows={2} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
               <button disabled={!activeMedicationSchedules.length} className="rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-sm enabled:hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">Save Medication Record</button>
             </form>
-            {canManageMedicationSchedules && <Link href={`/portal/medical?animalId=${animalId}#medication-schedules`} className="mb-5 inline-flex font-semibold text-primary hover:underline">Manage medication schedules in the Medical Portal</Link>}
+            {canManageMedicationSchedules && <Link href={`/portal/medical?animalId=${animalId}&section=medication-schedules#medication-schedules`} className="mb-5 inline-flex font-semibold text-primary hover:underline">Manage medication schedules in the Medical Portal</Link>}
             {animalMedicationSchedules.some((schedule) => asText(schedule.fields.Status) === "Inactive") && <details className="mb-5 rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Inactive schedules ({animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").length})</summary><div className="mt-3 space-y-2">{animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").map((schedule) => <div key={schedule.id} className="text-sm">{asText(schedule.fields["Medication / Product"])} · {asText(schedule.fields.Dose)} · Inactive</div>)}</div></details>}
             <div className="space-y-3">
               {medicationEntries.length ? medicationEntries.slice(0, 30).map((record) => (
@@ -796,6 +814,7 @@ export default async function AnimalProfilePage({
             <label className="block text-sm font-medium">Notes / observation
               <textarea name="notes" required rows={4} placeholder="Record what you observed, medication given, or what staff should follow up on." className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" />
             </label>
+            <label className="flex items-start gap-3 rounded-xl border bg-white p-4 text-sm"><input name="needsVeterinarianReview" type="checkbox" className="mt-1 h-5 w-5 accent-orange-500" /><span><strong>Needs veterinarian review</strong><span className="mt-1 block text-muted-foreground">Add this observation to the Medical Portal&apos;s review queue.</span></span></label>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm font-medium">Follow-up date, if needed
                 <input name="followUpDate" type="date" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" />
