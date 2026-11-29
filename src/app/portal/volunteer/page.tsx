@@ -40,6 +40,14 @@ function applicationOpportunityNames(value: string) {
 export default async function VolunteerPortalPage() {
   const context = await requirePortalRole("Volunteer");
   const data = await getVolunteerPortalData(context.email);
+  const attendanceRecords = data.volunteer
+    ? await airtableList(TABLES.volunteerHours, ["Volunteer", "Hours", "Check In At", "Check Out At", "Attendance Review Status", "Volunteer Activity", "Related Event / Shift"])
+    : [];
+  const openAttendance = attendanceRecords.filter((record) =>
+    asStrings(record.fields.Volunteer).includes(data.volunteer!.id) &&
+    asText(record.fields["Attendance Review Status"]) === "Checked In" &&
+    !asText(record.fields["Check Out At"])
+  );
   const canWriteVolunteer = context.isAdministrator || context.roles.includes("Volunteer");
   const currentOpportunities = new Set<string>([
     ...applicationOpportunityNames(data.volunteer?.applicationInterests || ""),
@@ -76,6 +84,65 @@ export default async function VolunteerPortalPage() {
     });
 
     revalidatePath("/portal/volunteer");
+  }
+
+  async function checkIn(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Volunteer", "write");
+    const latest = await getVolunteerPortalData(current.email);
+    if (!latest.volunteer) return;
+
+    const entries = await airtableList(TABLES.volunteerHours, ["Volunteer", "Attendance Review Status", "Check Out At"]);
+    if (entries.some((record) =>
+      asStrings(record.fields.Volunteer).includes(latest.volunteer!.id) &&
+      asText(record.fields["Attendance Review Status"]) === "Checked In" &&
+      !asText(record.fields["Check Out At"])
+    )) return;
+
+    const now = new Date();
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+    const activity = String(formData.get("attendanceActivity") || "Other");
+    const allowedActivities = ["Clinic", "Adoption & Community Events", "Administrative Support", "Other"];
+    if (!allowedActivities.includes(activity)) return;
+
+    await airtableCreate(TABLES.volunteerHours, {
+      Date: date,
+      Volunteer: [latest.volunteer.id],
+      Hours: 0,
+      "Volunteer Activity": activity,
+      "Check In At": now.toISOString(),
+      "Attendance Review Status": "Checked In",
+      "Related Event / Shift": String(formData.get("attendanceEvent") || "").slice(0, 150),
+    }, true);
+    revalidatePath("/portal/volunteer");
+    revalidatePath("/portal/volunteer/attendance");
+  }
+
+  async function checkOut() {
+    "use server";
+    const current = await requirePortalRole("Volunteer", "write");
+    const latest = await getVolunteerPortalData(current.email);
+    if (!latest.volunteer) return;
+
+    const entries = await airtableList(TABLES.volunteerHours, ["Volunteer", "Check In At", "Check Out At", "Attendance Review Status"]);
+    const active = entries.filter((record) =>
+      asStrings(record.fields.Volunteer).includes(latest.volunteer!.id) &&
+      asText(record.fields["Attendance Review Status"]) === "Checked In" &&
+      !asText(record.fields["Check Out At"])
+    );
+    if (active.length !== 1) return;
+
+    const start = Date.parse(asText(active[0].fields["Check In At"]));
+    const end = Date.now();
+    if (!Number.isFinite(start) || end <= start || end - start > 24 * 60 * 60 * 1000) return;
+
+    await airtableUpdate(TABLES.volunteerHours, active[0].id, {
+      "Check Out At": new Date(end).toISOString(),
+      Hours: Math.round((end - start) / 36000) / 100,
+      "Attendance Review Status": "Pending Review",
+    }, true);
+    revalidatePath("/portal/volunteer");
+    revalidatePath("/portal/volunteer/attendance");
   }
 
   async function requestOpportunity(formData: FormData) {
@@ -235,7 +302,6 @@ export default async function VolunteerPortalPage() {
                 </section>
               )}
 
-              <Link href="/portal/volunteer/attendance" className="inline-flex rounded-full bg-primary px-6 py-3 font-semibold text-white">Check In / Check Out</Link>
               {data.volunteer && data.eventInvitations.length > 0 && <section className="rounded-3xl border bg-white p-7 shadow-sm">
                 <div className="mb-5 flex items-center gap-3"><CalendarDays className="h-6 w-6 text-primary"/><h2 className="text-2xl font-bold">Event Volunteer Shifts</h2></div>
                 <div className="grid gap-4 md:grid-cols-2">{data.eventInvitations.map((invitation) => <article key={invitation.id} className="rounded-2xl bg-slate-50 p-4">
@@ -275,11 +341,30 @@ export default async function VolunteerPortalPage() {
                   )}
                 </section>
 
-                <section className="rounded-3xl border bg-white p-7 shadow-sm">
+                <section id="hours" className="scroll-mt-32 rounded-3xl border bg-white p-7 shadow-sm">
                   <div className="mb-5 flex items-center gap-3">
                     <Clock3 className="h-6 w-6 text-primary" />
-                    <h2 className="text-2xl font-bold">Log Hours</h2>
+                    <h2 className="text-2xl font-bold">Log Hours &amp; Attendance</h2>
                   </div>
+                  {data.volunteer && <div className="mb-6 rounded-2xl bg-slate-50 p-5">
+                    {openAttendance.length > 0 ? <>
+                      <h3 className="font-semibold">You are checked in</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Started {formatDateTime(asText(openAttendance[0].fields["Check In At"]))}{asText(openAttendance[0].fields["Volunteer Activity"]) ? ` · ${asText(openAttendance[0].fields["Volunteer Activity"])}` : ""}{asText(openAttendance[0].fields["Related Event / Shift"]) ? ` · ${asText(openAttendance[0].fields["Related Event / Shift"])}` : ""}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Check out when you finish. Your recorded hours will be sent for coordinator review.</p>
+                      <form action={checkOut} className="mt-4"><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check Out</button></form>
+                    </> : <>
+                      <h3 className="font-semibold">Check in for today</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Check-in and check-out times record your actual attendance. The Volunteer Coordinator reviews the calculated hours.</p>
+                      <form action={checkIn} className="mt-4 grid gap-4 md:grid-cols-[1fr_1.5fr_auto] md:items-end">
+                        <label className="text-sm font-medium">Activity<select name="attendanceActivity" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Clinic</option><option>Adoption &amp; Community Events</option><option>Administrative Support</option><option>Other</option></select></label>
+                        <label className="text-sm font-medium">Event or shift, if applicable<input name="attendanceEvent" maxLength={150} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                        <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check In</button>
+                      </form>
+                    </>}
+                  </div>}
+                  <div className="border-t pt-5">
+                    <h3 className="mb-4 font-semibold">Enter hours manually</h3>
+                    <p className="mb-4 text-sm text-muted-foreground">Use this for volunteer work that was not captured with check-in and check-out.</p>
                   <form action={logHours} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label className="text-sm font-medium">
@@ -315,6 +400,7 @@ export default async function VolunteerPortalPage() {
                       Save Hours
                     </button>
                   </form>
+                  </div>
 
                   {data.hours.length > 0 && (
                     <div className="mt-7 border-t pt-5">
