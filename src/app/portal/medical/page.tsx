@@ -143,14 +143,15 @@ export default async function MedicalPortalPage({
               <p className="text-3xl font-bold">{activeAnimals.length}</p>
               <p className="mt-1 text-sm text-muted-foreground">Animals in active care</p>
             </div>
-            <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <Link href="/portal/medical?view=review" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300">
               <AlertCircle className="mb-3 h-5 w-5 text-primary" />
               <p className="text-3xl font-bold">{data.pendingReview.length}</p>
               <p className="mt-1 text-sm text-muted-foreground">Awaiting medical review</p>
-            </div>
-            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><Activity className="mb-3 h-5 w-5 text-primary" /><p className="text-3xl font-bold">{data.careAlertCounts.monitor}</p><p className="mt-1 text-sm text-muted-foreground">Monitoring</p></Link>
-            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><TriangleAlert className="mb-3 h-5 w-5 text-orange-600" /><p className="text-3xl font-bold">{data.careAlertCounts.needsAttention}</p><p className="mt-1 text-sm text-muted-foreground">Needs attention</p></Link>
+              <p className="mt-1 text-xs text-muted-foreground">Medical entries flagged for veterinary review.</p>
+            </Link>
             <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-red-300"><AlertCircle className="mb-3 h-5 w-5 text-red-600" /><p className="text-3xl font-bold">{data.careAlertCounts.urgent}</p><p className="mt-1 text-sm text-muted-foreground">Urgent</p></Link>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><TriangleAlert className="mb-3 h-5 w-5 text-orange-600" /><p className="text-3xl font-bold">{data.careAlertCounts.needsAttention}</p><p className="mt-1 text-sm text-muted-foreground">Needs attention</p></Link>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><Activity className="mb-3 h-5 w-5 text-primary" /><p className="text-3xl font-bold">{data.careAlertCounts.monitor}</p><p className="mt-1 text-sm text-muted-foreground">Monitoring</p></Link>
           </section>
 
           <div className={reviewOnly ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 xl:grid-cols-[0.85fr_1.15fr]"}>
