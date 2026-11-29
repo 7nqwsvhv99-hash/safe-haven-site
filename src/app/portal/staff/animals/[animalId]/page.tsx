@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ClipboardList,
   ClipboardCheck,
+  ChevronDown,
   FileText,
   HeartHandshake,
   ImageIcon,
@@ -646,11 +647,11 @@ export default async function AnimalProfilePage({
           <Link href="/portal/staff/care" className="whitespace-nowrap rounded-xl px-4 py-2 hover:bg-slate-50 hover:text-primary">Housing</Link>
         </nav>
 
-        <section id="overview" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-6 flex items-center gap-3">
+        <details id="overview" className="group mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <summary className="mb-6 flex cursor-pointer list-none items-center gap-3">
             <PawPrint className="h-6 w-6 text-primary" />
-            <div><h2 className="text-2xl font-bold">Overview</h2><p className="text-sm text-muted-foreground">Staff-owned animal information. System formulas and linked-record infrastructure stay protected.</p></div>
-          </div>
+            <div><h2 className="text-2xl font-bold">Overview</h2><p className="text-sm text-muted-foreground">Staff-owned animal information. System formulas and linked-record infrastructure stay protected.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
+          </summary>
 
           <form action={saveAnimal} className="space-y-8">
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -715,17 +716,18 @@ export default async function AnimalProfilePage({
 
             <button className="rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-sm hover:opacity-90">Save Animal Profile</button>
           </form>
-        </section>
+        </details>
 
         <section id="care" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div id="weight" className="mb-6 scroll-mt-48 rounded-2xl border bg-white p-5">
-            <div className="mb-4 flex items-center gap-3">
+          <details id="weight" className="group mb-6 scroll-mt-48 rounded-2xl border bg-white p-5">
+            <summary className="flex cursor-pointer list-none items-center gap-3">
               <Weight className="h-6 w-6 text-primary" />
               <div>
                 <h2 className="text-2xl font-bold">Weight Update</h2>
                 <p className="text-sm text-muted-foreground">Each saved weight automatically records the date and time it is entered.</p>
-              </div>
-            </div>
+              </div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-4">
             {weightHistory.length > 0 && (
               <div className="mt-4">
                 <h4 className="font-semibold">Weight history</h4>
@@ -748,13 +750,15 @@ export default async function AnimalProfilePage({
                 <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Record Weight</button>
               </form>
             </div>
-          </div>
-
-          <section id="medication" className="mb-6 scroll-mt-48 rounded-2xl border bg-white p-5">
-            <div className="mb-4 flex items-center gap-3">
-              <Pill className="h-6 w-6 text-primary" />
-              <div><h2 className="text-2xl font-bold">Medication Administration</h2><p className="text-sm text-muted-foreground">Record each medication dose given. The date and time are captured automatically.</p></div>
             </div>
+          </details>
+
+          <details id="medication" className="group mb-6 scroll-mt-48 rounded-2xl border bg-white p-5">
+            <summary className="flex cursor-pointer list-none items-center gap-3">
+              <Pill className="h-6 w-6 text-primary" />
+              <div><h2 className="text-2xl font-bold">Medication Administration</h2><p className="text-sm text-muted-foreground">Record each medication dose given. The date and time are captured automatically.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-4">
             {activeMedicationSchedules.length > 0 && <div className="mb-5 space-y-3">
               <h3 className="font-bold">Active medication schedules</h3>
               {activeMedicationSchedules.map((schedule) => {
@@ -771,7 +775,7 @@ export default async function AnimalProfilePage({
               <label className="block text-sm font-medium">Administration notes, if needed<textarea name="medicationNotes" rows={2} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
               <button disabled={!activeMedicationSchedules.length} className="rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-sm enabled:hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">Save Medication Record</button>
             </form>
-            {canManageMedicationSchedules && <Link href={`/portal/medical?animalId=${animalId}&section=medication-schedules#medication-schedules`} className="mb-5 inline-flex font-semibold text-primary hover:underline">Manage medication schedules in the Medical Portal</Link>}
+            {canManageMedicationSchedules ? <Link href={`/portal/medical?animalId=${animalId}&section=medication-schedules#medication-schedules`} className="mb-5 inline-flex font-semibold text-primary hover:underline">Manage medication schedules in the Medical Portal</Link> : <p className="mb-5 text-sm text-muted-foreground">Medication schedules are set in the Medical Portal by a veterinarian, vet tech, Shelter Manager, or Executive Director.</p>}
             {animalMedicationSchedules.some((schedule) => asText(schedule.fields.Status) === "Inactive") && <details className="mb-5 rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Inactive schedules ({animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").length})</summary><div className="mt-3 space-y-2">{animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").map((schedule) => <div key={schedule.id} className="text-sm">{asText(schedule.fields["Medication / Product"])} · {asText(schedule.fields.Dose)} · Inactive</div>)}</div></details>}
             <div className="space-y-3">
               {medicationEntries.length ? medicationEntries.slice(0, 30).map((record) => (
@@ -783,15 +787,18 @@ export default async function AnimalProfilePage({
                 </article>
               )) : <Empty>No medication administrations have been recorded for this animal.</Empty>}
             </div>
-          </section>
+            </div>
+          </details>
 
-          <div id="observations" className="mb-4 scroll-mt-48 flex items-center gap-3">
+          <details id="observations" className="group mb-4 scroll-mt-48 rounded-2xl border bg-white p-5">
+          <summary className="flex cursor-pointer list-none items-center gap-3">
             <ClipboardCheck className="h-6 w-6 text-primary" />
             <div>
               <h2 className="text-2xl font-bold">Observations &amp; Concerns</h2>
               <p className="text-sm text-muted-foreground">Record notable behavior or health observations, and follow-up for this animal.</p>
-            </div>
-          </div>
+            </div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="mt-4">
           <form action={recordCare} className="mb-6 space-y-4 rounded-2xl bg-slate-50 p-5 md:p-6">
             <h3 className="font-bold">Record an observation or concern</h3>
             <div className="grid gap-4 md:grid-cols-2">
@@ -857,13 +864,15 @@ export default async function AnimalProfilePage({
               );
             }) : <Empty>No observations or concerns have been recorded for this animal yet.</Empty>}
           </div>
+          </div>
+          </details>
         </section>
 
-        <section id="medical" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3"><Stethoscope className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Medical</h2><p className="text-sm text-muted-foreground">Complete medical history for this animal.</p></div></div>
-            <Link href="/portal/medical" className="text-sm font-semibold text-primary hover:underline">Open Medical Portal</Link>
-          </div>
+        <details id="medical" className="group mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <summary className="mb-5 flex cursor-pointer list-none items-center gap-3">
+            <Stethoscope className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Medical</h2><p className="text-sm text-muted-foreground">Complete medical history for this animal.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" />
+          </summary>
+          <Link href="/portal/medical" className="mb-4 inline-block text-sm font-semibold text-primary hover:underline">Open Medical Portal</Link>
           <div className="space-y-3">
             {relatedMedical.length ? relatedMedical.map((record)=>(
               <article key={record.id} className="rounded-2xl bg-slate-50 p-5">
@@ -888,57 +897,54 @@ export default async function AnimalProfilePage({
             </div>
           </div>}
           {!clinicDayMedical.available && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">ClinicDay notes are temporarily unavailable. The Safe Haven medical records above are still available.</p>}
-        </section>
+        </details>
 
-        <section id="timeline" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-5 flex items-center gap-3"><Activity className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Timeline</h2><p className="text-sm text-muted-foreground">Chronological activity from the Animal Activity table.</p></div></div>
+        <details id="timeline" className="group mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <summary className="mb-5 flex cursor-pointer list-none items-center gap-3"><Activity className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Timeline</h2><p className="text-sm text-muted-foreground">Chronological activity from the Animal Activity table.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" /></summary>
           <div className="space-y-3">
             {relatedActivity.length ? relatedActivity.map((record)=>(
               <article key={record.id} className="grid gap-2 rounded-2xl bg-slate-50 p-5 sm:grid-cols-[160px_1fr]"><p className="text-sm text-muted-foreground">{formatDate(record.fields["Activity Date / Time"], true)}</p><div><p className="font-semibold">{asText(record.fields.Summary)||asText(record.fields["Activity Type"])||"Animal activity"}</p>{asText(record.fields.Details)&&<p className="mt-1 text-sm text-muted-foreground">{asText(record.fields.Details)}</p>}</div></article>
             )):<Empty>No timeline activity has been recorded yet.</Empty>}
           </div>
           {relatedIntakes.length > 0 && <div className="mt-6 border-t pt-6"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><ClipboardList className="h-5 w-5 text-primary"/><h3 className="font-bold">Intake history</h3></div><Link href="/portal/staff/intake" className="text-sm font-semibold text-primary hover:underline">Open Intake Management</Link></div>{relatedIntakes.map((record)=><article key={record.id} className="mb-3 rounded-2xl bg-slate-50 p-5 text-sm"><p className="font-semibold">{asText(record.fields["Intake Type"])||"Intake"} · {formatDate(record.fields["Intake Date"])}</p><p className="mt-2 text-muted-foreground">{[asText(record.fields["Source Person / Organization"]),asText(record.fields["Found / Origin Location"])].filter(Boolean).join(" · ")}</p>{asText(record.fields["Intake Notes"])&&<p className="mt-2">{asText(record.fields["Intake Notes"])}</p>}</article>)}</div>}
-        </section>
+        </details>
 
         {relatedFosters.length > 0 && (
-        <section id="foster" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3"><HeartHandshake className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Foster</h2><p className="text-sm text-muted-foreground">Placement history and care follow-up.</p></div></div>
-            <Link href="/portal/staff/fosters" className="text-sm font-semibold text-primary hover:underline">Open Foster Management</Link>
-          </div>
+        <details id="foster" className="group mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <summary className="mb-5 flex cursor-pointer list-none items-center gap-3"><HeartHandshake className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Foster</h2><p className="text-sm text-muted-foreground">Placement history and care follow-up.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" /></summary>
+          <Link href="/portal/staff/fosters" className="mb-4 inline-block text-sm font-semibold text-primary hover:underline">Open Foster Management</Link>
           <div className="space-y-3">
             {relatedFosters.length ? relatedFosters.map((record)=>(
               <article key={record.id} className="rounded-2xl bg-slate-50 p-5"><div className="flex flex-wrap justify-between gap-3"><div><p className="font-semibold">{asText(record.fields["Placement Type"])||"Foster placement"}</p><p className="text-sm text-muted-foreground">{formatDate(record.fields["Start Date"])}{asText(record.fields["End Date"])?` to ${formatDate(record.fields["End Date"])}`:""}</p></div><StatusPill>{asText(record.fields["Placement Status"])||"No status"}</StatusPill></div>{asText(record.fields["Care Instructions / Notes"])&&<p className="mt-3 text-sm"><strong>Care:</strong> {asText(record.fields["Care Instructions / Notes"])}</p>}{asText(record.fields["Foster Update Notes"])&&<p className="mt-2 text-sm"><strong>Updates:</strong> {asText(record.fields["Foster Update Notes"])}</p>}</article>
             )):<Empty>No foster placements are linked to this animal.</Empty>}
           </div>
-        </section>
+        </details>
         )}
 
         {(relatedApplications.length > 0 || relatedAdoptions.length > 0) && (
-        <section id="adoption" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3"><UserRoundCheck className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Adoption</h2><p className="text-sm text-muted-foreground">Applications and completed adoption records tied to this animal.</p></div></div>
-            <Link href="/portal/staff/adoptions" className="text-sm font-semibold text-primary hover:underline">Open Adoption Management</Link>
-          </div>
+        <details id="adoption" className="group mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <summary className="mb-5 flex cursor-pointer list-none items-center gap-3"><UserRoundCheck className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Adoption</h2><p className="text-sm text-muted-foreground">Applications and completed adoption records tied to this animal.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" /></summary>
+          <Link href="/portal/staff/adoptions" className="mb-4 inline-block text-sm font-semibold text-primary hover:underline">Open Adoption Management</Link>
           <div className="grid gap-6 lg:grid-cols-2">
             <div><h3 className="mb-3 font-bold">Applications</h3><div className="space-y-3">{relatedApplications.length?relatedApplications.map((record)=><article key={record.id} className="rounded-2xl bg-slate-50 p-5"><div className="flex justify-between gap-3"><div><p className="font-semibold">{[asText(record.fields["First Name"]),asText(record.fields["Last Name"])].filter(Boolean).join(" ")||"Applicant"}</p><p className="text-xs text-muted-foreground">{asText(record.fields["Application ID"])} · {formatDate(record.fields["Submitted At"])}</p></div><StatusPill>{asText(record.fields.Status)||"No status"}</StatusPill></div>{asText(record.fields["Reviewer Notes"])&&<p className="mt-3 text-sm">{asText(record.fields["Reviewer Notes"])}</p>}</article>):<Empty>No adoption applications are linked to this animal.</Empty>}</div></div>
             <div><h3 className="mb-3 font-bold">Adoptions</h3><div className="space-y-3">{relatedAdoptions.length?relatedAdoptions.map((record)=><article key={record.id} className="rounded-2xl bg-slate-50 p-5"><p className="font-semibold">{asText(record.fields["Adoption ID"])||"Adoption"}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(record.fields["Adoption Date"])}</p>{asNumber(record.fields["Adoption Fee Paid"])!==null&&<p className="mt-2 text-sm">Fee paid: ${asNumber(record.fields["Adoption Fee Paid"])?.toFixed(2)}</p>}{asText(record.fields["Placement Notes"])&&<p className="mt-2 text-sm">{asText(record.fields["Placement Notes"])}</p>}</article>):<Empty>No completed adoption record is linked to this animal.</Empty>}</div></div>
           </div>
-        </section>
+        </details>
         )}
 
-        <section id="documents" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><FileText className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Documents</h2><p className="text-sm text-muted-foreground">Agreements and files linked to this animal.</p></div></div><Link href="/portal/staff/documents" className="text-sm font-semibold text-primary hover:underline">Open Documents & Agreements</Link></div>
+        <details id="documents" className="group mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <summary className="mb-5 flex cursor-pointer list-none items-center gap-3"><FileText className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Documents</h2><p className="text-sm text-muted-foreground">Agreements and files linked to this animal.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" /></summary>
+          <Link href="/portal/staff/documents" className="mb-4 inline-block text-sm font-semibold text-primary hover:underline">Open Documents & Agreements</Link>
           <div className="space-y-3">
             {relatedDocuments.length?relatedDocuments.map((record)=>{
               const files=attachments(record.fields["Document File"]);
               return <article key={record.id} className="rounded-2xl bg-slate-50 p-5"><div className="flex flex-wrap justify-between gap-3"><div><p className="font-semibold">{asText(record.fields["Document Type"])||"Document"}</p><p className="text-xs text-muted-foreground">{formatDate(record.fields["Generated Date"])}{asText(record.fields["Signed Date"])?` · Signed ${formatDate(record.fields["Signed Date"])}`:""}</p></div><StatusPill>{asText(record.fields.Status)||"No status"}</StatusPill></div>{files.map((file)=><a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-3 block text-sm font-semibold text-primary hover:underline">{file.filename}</a>)}</article>;
             }):<Empty>No documents are linked to this animal.</Empty>}
           </div>
-        </section>
+        </details>
 
-        <section id="photos" className="scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-5 flex items-center gap-3"><ImageIcon className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Photos</h2><p className="text-sm text-muted-foreground">Primary and additional animal photos stored with the Airtable record.</p></div></div>
+        <details id="photos" className="group scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <summary className="mb-5 flex cursor-pointer list-none items-center gap-3"><ImageIcon className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Photos</h2><p className="text-sm text-muted-foreground">Primary and additional animal photos stored with the Airtable record.</p></div><ChevronDown className="ml-auto h-5 w-5 shrink-0 transition-transform group-open:rotate-180" /></summary>
           <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[...primaryPhotos,...additionalPhotos].map((photo,index)=><figure key={photo.url} className="overflow-hidden rounded-2xl border bg-slate-50"><img src={photo.url} alt={`${asText(animal.fields["Pet Name"])} photo ${index+1}`} className="aspect-square w-full object-cover"/><figcaption className="p-3 text-xs text-muted-foreground">{index===0?"Primary photo":photo.filename}</figcaption></figure>)}
           </div>
@@ -947,7 +953,7 @@ export default async function AnimalProfilePage({
             <form action={uploadPrimaryPhoto} className="rounded-2xl bg-slate-50 p-5"><h3 className="font-bold">Upload primary photo</h3><p className="mt-1 text-xs text-muted-foreground">Image files up to 5 MB.</p><input name="photo" type="file" accept="image/*" required className="mt-4 block w-full text-sm"/><button className="mt-4 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white">Upload Primary Photo</button></form>
             <form action={uploadAdditionalPhoto} className="rounded-2xl bg-slate-50 p-5"><h3 className="font-bold">Add gallery photo</h3><p className="mt-1 text-xs text-muted-foreground">Image files up to 5 MB.</p><input name="photo" type="file" accept="image/*" required className="mt-4 block w-full text-sm"/><button className="mt-4 rounded-full border border-primary px-5 py-2.5 text-sm font-semibold text-primary">Add Photo</button></form>
           </div>
-        </section>
+        </details>
       </div>
     </main>
   );
