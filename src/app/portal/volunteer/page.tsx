@@ -279,8 +279,8 @@ export default async function VolunteerPortalPage() {
                   <p>Thank you for sharing your time with Safe Haven. We’re glad you’re here, and we appreciate the care you bring to our events.</p>
                   <p>Please respond to shift invitations here in the portal so we can keep everyone’s plans together. If your plans change after you accept a shift, release your spot as soon as you can. That gives another volunteer the chance to join us.</p>
                   <p>If an event is rescheduled, we’ll share the updated details here. Please review the new time and location, then reconfirm only if you’re still available.</p>
-                  <p>Need a hand? We’re happy to help. Email the Volunteer Coordinator and your message will reach the Safe Haven team.</p>
-                  <a href="mailto:safehaven1471@gmail.com?subject=Volunteer%20event%20question" className="inline-flex rounded-full bg-primary px-4 py-2 font-semibold text-white transition hover:opacity-90">Email the Volunteer Coordinator</a>
+                  <p>Need a hand? Cher Dyle, our Volunteer Coordinator, is glad to help.</p>
+                  <a href="mailto:safehavenvolunteering1471@gmail.com?subject=Volunteer%20event%20question" className="inline-flex rounded-full bg-primary px-4 py-2 font-semibold text-white transition hover:opacity-90">Email Cher</a>
                 </div>
               </details>
 
@@ -363,17 +363,17 @@ export default async function VolunteerPortalPage() {
                       <form action={checkOut} className="mt-4"><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check Out</button></form>
                     </> : <>
                       <h3 className="font-semibold">Check in for today</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Check-in and check-out times record your actual attendance. The Volunteer Coordinator reviews the calculated hours.</p>
+                      <p className="mt-1 text-sm text-muted-foreground">Use check-in when you start volunteering today, then check out when you finish. The portal records your actual time for coordinator review.</p>
                       <form action={checkIn} className="mt-4 grid gap-4 md:grid-cols-[1fr_1.5fr_auto] md:items-end">
                         <label className="text-sm font-medium">Activity<select name="attendanceActivity" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Clinic</option><option>Adoption &amp; Community Events</option><option>Administrative Support</option><option>Other</option></select></label>
-                        <label className="text-sm font-medium">Event or shift, if applicable<input name="attendanceEvent" maxLength={150} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                        <label className="text-sm font-medium">Event or shift (optional)<input name="attendanceEvent" maxLength={150} placeholder="e.g., Fall adoption event" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs font-normal text-muted-foreground">Add the name of a scheduled event or shift so Cher can match your attendance. Leave blank for other volunteer time.</span></label>
                         <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check In</button>
                       </form>
                     </>}
                   </div>}
                   <div className="border-t pt-5">
                     <h3 className="mb-4 font-semibold">Enter hours manually</h3>
-                    <p className="mb-4 text-sm text-muted-foreground">Use this for volunteer work that was not captured with check-in and check-out.</p>
+                    <p className="mb-4 text-sm text-muted-foreground">Use this for earlier volunteer work, remote tasks, or time you couldn’t capture with check-in and check-out. Don’t enter the same hours in both places.</p>
                   <form action={logHours} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label className="text-sm font-medium">
