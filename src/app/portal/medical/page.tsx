@@ -72,7 +72,7 @@ function MedicalRecordCard({ record }: { record: Awaited<ReturnType<typeof getMe
 export default async function MedicalPortalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; animalId?: string }>;
+  searchParams: Promise<{ view?: string; animalId?: string; section?: string }>;
 }) {
   const context = await requirePortalRole("Medical");
   const query = await searchParams;
@@ -93,6 +93,7 @@ export default async function MedicalPortalPage({
     ...timelineClinicNotes.map((note) => ({ kind: "clinicday" as const, id: `${note.animalId}-${note.caseNumber}`, date: note.clinicDate, note })),
   ].sort((a, b) => b.date.localeCompare(a.date));
   const visibleMedicationSchedules = data.medicationSchedules.filter((schedule) => !selectedAnimalId || schedule.animal?.id === selectedAnimalId);
+  const visiblePendingReview = selectedAnimalId ? data.pendingReview.filter((record) => record.animal?.id === selectedAnimalId) : [];
 
   async function addMedicalEntry(formData: FormData) {
     "use server";
@@ -142,7 +143,7 @@ export default async function MedicalPortalPage({
     if (labResultDateRaw && Number.isNaN(Date.parse(labResultDateRaw))) return;
     if (!validNumericLabRows) return;
     if (populatedLabRows.some((row) => !["Not flagged", "Normal", "Low", "High", "Abnormal", "Critical"].includes(row.flag))) return;
-    if (!reason && !treatment && !medication && !notes && !populatedLabRows.length) return;
+    if (!reason && !treatment && !medication && !notes && !populatedLabRows.length && !needsReview) return;
 
     const created = await airtableCreate(TABLES.medicalRecords, {
       Animal: [animalId],
@@ -203,7 +204,6 @@ export default async function MedicalPortalPage({
     const product = String(formData.get("scheduleProduct") || "");
     const dose = String(formData.get("scheduleDose") || "").trim();
     const route = String(formData.get("scheduleRoute") || "");
-    const timing = String(formData.get("scheduleTiming") || "").trim();
     const scheduleType = String(formData.get("scheduleType") || "Scheduled");
     const intervalRaw = String(formData.get("intervalHours") || "");
     const intervalHours = intervalRaw ? Number(intervalRaw) : null;
@@ -211,8 +211,9 @@ export default async function MedicalPortalPage({
     const instructions = String(formData.get("scheduleInstructions") || "").trim();
     const products = ["Deworming / parasite treatment", "Coccidia treatment", "Ear medication", "Anxiety / behavior medication", "Allergy treatment", "Pain management", "Other veterinarian-prescribed medication"];
     const routes = ["Oral", "Topical", "Otic (ear)", "Ophthalmic (eye)", "Transdermal", "Subcutaneous (SQ)", "Intramuscular (IM)", "Intravenous (IV)", "Other, per veterinarian instructions"];
-    if (!animal || !products.includes(product) || !routes.includes(route) || !dose || !timing || !["Scheduled", "As Needed"].includes(scheduleType)) return;
+    if (!animal || !products.includes(product) || !routes.includes(route) || !dose || !["Scheduled", "As Needed"].includes(scheduleType)) return;
     if (scheduleType === "Scheduled" && (!intervalHours || !Number.isFinite(intervalHours) || intervalHours <= 0 || !nextDoseRaw)) return;
+    if (scheduleType === "As Needed" && (intervalHours || nextDoseRaw)) return;
     if (nextDoseRaw && Number.isNaN(Date.parse(nextDoseRaw))) return;
     const nextDoseDue = nextDoseRaw ? new Date(nextDoseRaw).toISOString() : "";
 
@@ -222,7 +223,7 @@ export default async function MedicalPortalPage({
       "Medication / Product": product,
       Dose: dose,
       Route: route,
-      Timing: timing,
+      Timing: scheduleType === "As Needed" ? "As needed" : `Every ${intervalHours} hours`,
       ...(intervalHours ? { "Interval Hours": intervalHours } : {}),
       ...(nextDoseDue ? { "Next Dose Due": nextDoseDue } : {}),
       "Schedule Type": scheduleType,
@@ -267,6 +268,29 @@ export default async function MedicalPortalPage({
     revalidatePath("/portal/staff");
   }
 
+  async function requestVeterinarianReview(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Medical");
+    if (!current.isAdministrator && !current.roles.some((role) => ["Shelter Manager", "Executive Director"].includes(role))) return;
+    const latest = await getMedicalPortalData();
+    const animalId = String(formData.get("animalId") || "");
+    const reason = String(formData.get("reviewReason") || "").trim();
+    if (!reason || !latest.animals.some((animal) => animal.id === animalId)) return;
+    await airtableCreate(TABLES.medicalRecords, {
+      Animal: [animalId],
+      "Date / Time": new Date().toISOString(),
+      "Record Type": "Other",
+      "Clinical Event Type": "Other Clinical Note",
+      Source: "Management Review Request",
+      "Reason / Complaint": reason,
+      "Needs Veterinarian Review": true,
+      "Veterinary Review Status": "Pending Review",
+      "Entered By Role": current.roles.includes("Shelter Manager") ? "Shelter Manager" : "Executive Director",
+    }, true);
+    revalidatePath("/portal/medical");
+    revalidatePath("/portal/staff");
+  }
+
   const activeAnimals = data.animals.filter((animal) => animal.status !== "Adopted");
 
   return (
@@ -303,50 +327,30 @@ export default async function MedicalPortalPage({
             <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><Activity className="mb-3 h-5 w-5 text-primary" /><p className="text-3xl font-bold">{data.careAlertCounts.monitor}</p><p className="mt-1 text-sm text-muted-foreground">Monitoring</p></Link>
           </section>
 
-          {!reviewOnly && <section id="medication-schedules" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-7 shadow-sm">
-            <div className="mb-5 flex items-center gap-3"><Pill className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Medication Schedules</h2><p className="text-sm text-muted-foreground">Prescribers and authorized leaders create and manage dosing schedules here. Caregivers see the active instructions and record doses from the animal profile.</p></div></div>
-            {canManageMedicationSchedules && <form action={createMedicationSchedule} className="mb-6 rounded-2xl bg-slate-50 p-5">
-              <h3 className="mb-4 font-bold">Add medication schedule</h3>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                <label className="text-sm font-medium">Animal<select name="scheduleAnimalId" required defaultValue={selectedAnimalId} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select animal</option>{activeAnimals.map((animal) => <option key={animal.id} value={animal.id}>{animal.name}{animal.animalId ? ` · ${animal.animalId}` : ""}</option>)}</select></label>
-                <label className="text-sm font-medium">Medication category<select name="scheduleProduct" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select medication category</option>{["Deworming / parasite treatment", "Coccidia treatment", "Ear medication", "Anxiety / behavior medication", "Allergy treatment", "Pain management", "Other veterinarian-prescribed medication"].map((option) => <option key={option}>{option}</option>)}</select></label>
-                <label className="text-sm font-medium">Prescribed dose<input name="scheduleDose" required placeholder="Dose and units" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-                <label className="text-sm font-medium">Route<select name="scheduleRoute" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select route</option>{["Oral", "Topical", "Otic (ear)", "Ophthalmic (eye)", "Transdermal", "Subcutaneous (SQ)", "Intramuscular (IM)", "Intravenous (IV)", "Other, per veterinarian instructions"].map((option) => <option key={option}>{option}</option>)}</select></label>
-                <label className="text-sm font-medium">Timing<input name="scheduleTiming" required placeholder="e.g. Every 12 hours" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-                <label className="text-sm font-medium">Schedule type<select name="scheduleType" defaultValue="Scheduled" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Scheduled</option><option>As Needed</option></select></label>
-                <label className="text-sm font-medium">Repeat interval in hours<input name="intervalHours" type="number" min="1" step="1" className="mt-2 w-full rounded-xl border px-3 py-2.5" /><span className="mt-1 block text-xs text-muted-foreground">For timed schedules, enter the interval and next due time. Leave both blank for as-needed medication.</span></label>
-                <label className="text-sm font-medium md:col-span-2">Next dose due<input name="nextDoseDue" type="datetime-local" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-              </div>
-              <label className="mt-4 block text-sm font-medium">Instructions<textarea name="scheduleInstructions" rows={2} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-              <button className="mt-4 rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Save Medication Schedule</button>
-            </form>}
-            <div className="space-y-3">
-              <h3 className="font-bold">Active schedules{selectedAnimal ? ` for ${selectedAnimal.name}` : ""}</h3>
-              {visibleMedicationSchedules.filter((schedule) => schedule.status === "Active").length ? visibleMedicationSchedules.filter((schedule) => schedule.status === "Active").map((schedule) => <article key={schedule.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4">
-                <div><p className="font-semibold">{schedule.animal?.name} · {schedule.medication}</p><p className="mt-1 text-sm">{schedule.dose} · {schedule.route} · {schedule.timing}</p><p className="mt-1 text-sm text-muted-foreground">{schedule.scheduleType === "As Needed" ? "As needed" : schedule.nextDoseDue ? `Next dose due ${formatDateTime(schedule.nextDoseDue)}` : "Next due time not set"}{schedule.instructions ? ` · ${schedule.instructions}` : ""}</p></div>
-                {canManageMedicationSchedules && <form action={updateMedicationScheduleStatus}><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Inactive" /><button className="rounded-full border px-3 py-1.5 text-sm font-semibold hover:bg-slate-50">Deactivate</button></form>}
-              </article>) : <p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">No active medication schedules{selectedAnimal ? ` for ${selectedAnimal.name}` : ""}.</p>}
-              {visibleMedicationSchedules.some((schedule) => schedule.status === "Inactive") && <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Inactive schedules ({visibleMedicationSchedules.filter((schedule) => schedule.status === "Inactive").length})</summary><div className="mt-3 space-y-3">{visibleMedicationSchedules.filter((schedule) => schedule.status === "Inactive").map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 text-sm"><span>{schedule.animal?.name} · {schedule.medication} · {schedule.dose} · Inactive</span>{canManageMedicationSchedules && <form action={updateMedicationScheduleStatus}><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Active" /><button className="font-semibold text-primary hover:underline">Reactivate</button></form>}</div>)}</div></details>}
-            </div>
-          </section>}
 
-          <div className={reviewOnly ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 xl:grid-cols-[0.85fr_1.15fr]"}>
+
+          <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border bg-white p-4 shadow-sm">
+            {reviewOnly && <input type="hidden" name="view" value="review" />}
+            <label className="min-w-56 flex-1 text-sm font-medium">Select an animal to review or record care
+              <select name="animalId" required defaultValue={selectedAnimalId} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select an animal</option>{activeAnimals.map((animal) => <option key={animal.id} value={animal.id}>{animal.name}{animal.animalId ? ` · ${animal.animalId}` : ""}</option>)}</select>
+            </label>
+            <button className="rounded-full border bg-white px-5 py-2.5 font-semibold hover:bg-slate-100">Open animal record</button>
+          </form>
+
+          <section className="mb-6 rounded-3xl border bg-white p-7 shadow-sm">
+            <div className="mb-5 flex items-center gap-3"><AlertCircle className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Awaiting Review</h2></div>
+            {!selectedAnimal ? <p className="text-muted-foreground">Choose an animal above to see its pending veterinary reviews.</p> : visiblePendingReview.length ? <div className="space-y-4">{visiblePendingReview.map((record) => <div key={record.id}><MedicalRecordCard record={record} />{(context.roles.includes("Medical") || context.isAdministrator) && <form action={updateReviewStatus} className="mt-2 flex flex-wrap gap-2 pl-2"><input type="hidden" name="recordId" value={record.id} />{(["Reviewed", "Follow-Up Needed", "Resolved"] as const).map((status) => <button key={status} name="status" value={status} className="rounded-full border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">{status}</button>)}</form>}</div>)}</div> : <p className="text-muted-foreground">No medical entries for {selectedAnimal.name} are awaiting review.</p>}
+          </section>
+
+          <div className="space-y-6">
             {!reviewOnly && <div className="space-y-6">
               <section className="rounded-3xl border bg-white p-7 shadow-sm">
                 <div className="mb-5 flex items-center gap-3">
                   <ClipboardPlus className="h-6 w-6 text-primary" />
                   <h2 className="text-2xl font-bold">Record Care</h2>
                 </div>
-                {(context.roles.includes("Medical") || context.isAdministrator) ? (<form action={addMedicalEntry} className="space-y-4">
-                  <label className="block text-sm font-medium">
-                    Animal
-                    <select name="animalId" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">
-                      <option value="" disabled>Select an animal</option>
-                      {activeAnimals.map((animal) => (
-                        <option key={animal.id} value={animal.id}>{animal.name}{animal.animalId ? ` · ${animal.animalId}` : ""}</option>
-                      ))}
-                    </select>
-                  </label>
+                {selectedAnimal && ((context.roles.includes("Medical") || context.isAdministrator) ? (<form action={addMedicalEntry} className="space-y-4">
+                  <input type="hidden" name="animalId" value={selectedAnimal.id} />
                   <label className="block text-sm font-medium">
                     Clinical event type
                     <select name="clinicalEventType" defaultValue="Exam / Assessment" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">
@@ -358,71 +362,46 @@ export default async function MedicalPortalPage({
                     <label className="block text-sm font-medium">Clinic / facility, if applicable<input name="clinicFacility" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
                   </div>
                   <label className="block text-sm font-medium">Reason, clinical question, or concern<textarea name="reason" rows={3} className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
+                  <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-sm"><input name="needsReview" type="checkbox" className="mt-1 h-5 w-5 accent-orange-500" /><span><strong>Needs veterinarian review</strong><span className="mt-1 block text-muted-foreground">Flag this entry for veterinary review.</span></span></label>
                   <label className="block text-sm font-medium">Assessment, result, test ordered, or procedure details<textarea name="treatment" rows={3} className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="block text-sm font-medium">Medication / product<input name="medication" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
-                    <label className="block text-sm font-medium">Dose / route / frequency<input name="dose" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
-                  </div>
                   <label className="block text-sm font-medium">Additional clinical notes<textarea name="notes" rows={2} className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
                   <label className="block text-sm font-medium">Follow-up date<input name="followUpDate" type="date" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
-                  <LabResultFields />
+                  <details className="rounded-2xl border bg-white p-4">
+                    <summary className="cursor-pointer font-semibold">Structured lab results (optional)</summary>
+                    <div className="mt-4"><LabResultFields /></div>
+                  </details>
                   <label className="block text-sm font-medium">Medical document, lab report, or X-ray<input name="medicalDocuments" type="file" accept="image/*,application/pdf" multiple className="mt-2 block w-full rounded-xl border bg-white px-3 py-2" /><span className="mt-1 block text-xs text-muted-foreground">Images or PDFs, up to 5 MB each.</span></label>
-                  <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-sm">
-                    <input name="needsReview" type="checkbox" className="mt-1" />
-                    <span><strong>Needs veterinarian review</strong><span className="mt-1 block text-muted-foreground">Add this entry to the focused queue for the veterinarian&apos;s weekly visit.</span></span>
-                  </label>
                   <button type="submit" className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Save Medical Entry</button>
-                </form>) : <p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">Read-only medical history access. Medical record entry is reserved for the veterinarian and veterinary technician.</p>}
+                </form>) : <div className="space-y-4"><p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">Clinical record entry is reserved for veterinarians and veterinary technicians.</p>{(context.roles.includes("Shelter Manager") || context.roles.includes("Executive Director") || context.isAdministrator) && <form action={requestVeterinarianReview} className="space-y-3 rounded-2xl bg-slate-50 p-5"><input type="hidden" name="animalId" value={selectedAnimal.id} /><label className="block text-sm font-medium">Request veterinarian review<textarea required name="reviewReason" rows={2} className="mt-2 w-full rounded-xl border bg-white px-3 py-2" placeholder="What should the veterinarian review?" /></label><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Add to review queue</button></form>}</div>)}
+                {!selectedAnimal && <p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">Select an animal to review its record, enter care, and manage its medication schedules.</p>}
+
+                {selectedAnimal && canManageMedicationSchedules && <details id="medication-schedules" className="mt-6 scroll-mt-48 rounded-2xl border p-5" open={query.section === "medication-schedules"}>
+                  <summary className="cursor-pointer text-lg font-bold">Medication schedules</summary>
+                  <p className="mt-2 text-sm text-muted-foreground">Prescribers and authorized leaders manage this animal&apos;s prescriptions here. Caregivers see active instructions and record doses in the animal profile.</p>
+                  {canManageMedicationSchedules && <form action={createMedicationSchedule} className="mt-4 rounded-2xl bg-slate-50 p-5">
+                    <input type="hidden" name="scheduleAnimalId" value={selectedAnimal.id} />
+                    <h3 className="mb-4 font-bold">Add medication schedule</h3>
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      <label className="text-sm font-medium">Medication category<select name="scheduleProduct" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select medication category</option>{["Deworming / parasite treatment", "Coccidia treatment", "Ear medication", "Anxiety / behavior medication", "Allergy treatment", "Pain management", "Other veterinarian-prescribed medication"].map((option) => <option key={option}>{option}</option>)}</select></label>
+                      <label className="text-sm font-medium">Prescribed dose<input name="scheduleDose" required placeholder="Dose and units" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+                      <label className="text-sm font-medium">Route<select name="scheduleRoute" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select route</option>{["Oral", "Topical", "Otic (ear)", "Ophthalmic (eye)", "Transdermal", "Subcutaneous (SQ)", "Intramuscular (IM)", "Intravenous (IV)", "Other, per veterinarian instructions"].map((option) => <option key={option}>{option}</option>)}</select></label>
+                      <label className="text-sm font-medium">Schedule type<select name="scheduleType" defaultValue="Scheduled" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Scheduled</option><option>As Needed</option></select></label>
+                      <label className="text-sm font-medium">Repeat every (hours)<input name="intervalHours" type="number" min="1" step="1" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs text-muted-foreground">For scheduled doses, enter the interval and next due time. Leave both blank for as-needed medication.</span></label>
+                      <label className="text-sm font-medium md:col-span-2">Next dose due<input name="nextDoseDue" type="datetime-local" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                    </div>
+                    <label className="mt-4 block text-sm font-medium">Instructions<textarea name="scheduleInstructions" rows={2} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                    <button className="mt-4 rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Save Medication Schedule</button>
+                  </form>}
+                  <div className="mt-5 space-y-3"><h3 className="font-bold">Active schedules for {selectedAnimal.name}</h3>
+                    {visibleMedicationSchedules.filter((schedule) => schedule.status === "Active").map((schedule) => <article key={schedule.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4"><div><p className="font-semibold">{schedule.medication}</p><p className="mt-1 text-sm">{schedule.dose} · {schedule.route} · {schedule.timing || (schedule.intervalHours ? `Every ${schedule.intervalHours} hours` : schedule.scheduleType)}</p><p className="mt-1 text-sm text-muted-foreground">{schedule.scheduleType === "As Needed" ? "As needed" : schedule.nextDoseDue ? `Next dose due ${formatDateTime(schedule.nextDoseDue)}` : "Next due time not set"}{schedule.instructions ? ` · ${schedule.instructions}` : ""}</p></div>{canManageMedicationSchedules && <form action={updateMedicationScheduleStatus}><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Inactive" /><button className="rounded-full border px-3 py-1.5 text-sm font-semibold hover:bg-slate-50">Deactivate</button></form>}</article>)}
+                    {!visibleMedicationSchedules.some((schedule) => schedule.status === "Active") && <p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">No active medication schedules for {selectedAnimal.name}.</p>}
+                    {visibleMedicationSchedules.some((schedule) => schedule.status === "Inactive") && <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Inactive schedules ({visibleMedicationSchedules.filter((schedule) => schedule.status === "Inactive").length})</summary><div className="mt-3 space-y-3">{visibleMedicationSchedules.filter((schedule) => schedule.status === "Inactive").map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 text-sm"><span>{schedule.medication} · {schedule.dose} · Inactive</span>{canManageMedicationSchedules && <form action={updateMedicationScheduleStatus}><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Active" /><button className="font-semibold text-primary hover:underline">Reactivate</button></form>}</div>)}</div></details>}
+                  </div>
+                </details>}
+
+                {selectedAnimal && <section id="timeline" className="mt-6 scroll-mt-48 rounded-2xl border p-5"><h3 className="text-lg font-bold">Medical record timeline</h3><p className="mt-1 text-sm text-muted-foreground">Read-only history for {selectedAnimal.name}, including linked ClinicDay notes.</p>{!clinicDayMedical.available && <p className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">ClinicDay notes are temporarily unavailable. Safe Haven medical records remain available.</p>}<div className="mt-4 space-y-4">{timelineItems.length ? timelineItems.slice(0,50).map((item) => item.kind === "medical" ? <MedicalRecordCard key={item.id} record={item.record} /> : <article key={item.id} className="rounded-2xl border border-dashed p-5"><p className="font-semibold">ClinicDay case {item.note.caseNumber || "record"} · Read-only notes</p><p className="mt-1 text-sm text-muted-foreground">{formatDateTime(item.note.clinicDate)}</p>{item.note.staffNotes && <p className="mt-3 whitespace-pre-wrap text-sm"><strong>Clinic medical-team notes:</strong> {item.note.staffNotes}</p>}{item.note.followUpNotes && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Safe Haven follow-up notes:</strong> {item.note.followUpNotes}</p>}{item.note.surgeryOutcome && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Surgery outcome:</strong> {item.note.surgeryOutcome}</p>}{item.note.surgeryNotes && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Surgery notes:</strong> {item.note.surgeryNotes}</p>}</article>) : <p className="text-muted-foreground">No medical or ClinicDay notes have been recorded for {selectedAnimal.name} yet.</p>}</div></section>}
               </section>
             </div>}
-
-            <div className="space-y-6">
-              <section className="rounded-3xl border bg-white p-7 shadow-sm">
-                <div className="mb-5 flex items-center gap-3">
-                  <AlertCircle className="h-6 w-6 text-primary" />
-                  <h2 className="text-2xl font-bold">Awaiting Review</h2>
-                </div>
-                {data.pendingReview.length ? (
-                  <div className="space-y-4">
-                    {data.pendingReview.map((record) => (
-                      <div key={record.id}>
-                        <MedicalRecordCard record={record} />
-                        {(context.roles.includes("Medical") || context.isAdministrator) && <form action={updateReviewStatus} className="mt-2 flex flex-wrap gap-2 pl-2">
-                          <input type="hidden" name="recordId" value={record.id} />
-                          {(["Reviewed", "Follow-Up Needed", "Resolved"] as const).map((status) => (
-                            <button key={status} name="status" value={status} className="rounded-full border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">{status}</button>
-                          ))}
-                        </form>}
-                      </div>
-                    ))}
-                  </div>
-                ) : <p className="text-muted-foreground">No medical entries are awaiting review.</p>}
-              </section>
-
-              {!reviewOnly && <section id="timeline" className="rounded-3xl border bg-white p-7 shadow-sm">
-                <div className="mb-5 flex items-center gap-3"><Pill className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Medical Record Timeline</h2></div>
-                <form method="get" className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl bg-slate-50 p-4">
-                  <label className="min-w-56 flex-1 text-sm font-medium">Show records for
-                    <select name="animalId" defaultValue={selectedAnimalId} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">
-                      <option value="">All animals</option>
-                      {data.animals.map((animal) => <option key={animal.id} value={animal.id}>{animal.name}{animal.animalId ? ` · ${animal.animalId}` : ""}</option>)}
-                    </select>
-                  </label>
-                  <button className="rounded-full border bg-white px-5 py-2.5 font-semibold hover:bg-slate-100">Show timeline</button>
-                  {selectedAnimalId && <Link href="/portal/medical" className="px-2 py-2.5 text-sm font-semibold text-primary hover:underline">Clear filter</Link>}
-                </form>
-                {!clinicDayMedical.available && <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">ClinicDay notes are temporarily unavailable. Safe Haven medical records remain available.</p>}
-                <div className="space-y-4">
-                  {timelineItems.length ? timelineItems.slice(0, 50).map((item) => item.kind === "medical" ? <MedicalRecordCard key={item.id} record={item.record} /> : <article key={item.id} className="rounded-2xl border border-dashed bg-white p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{data.animals.find((animal) => animal.animalId === item.note.animalId)?.name || "Animal"} · ClinicDay case {item.note.caseNumber || "record"}</p><p className="mt-1 text-sm text-muted-foreground">{formatDateTime(item.note.clinicDate)} · Read-only ClinicDay notes</p></div><Link href={`/portal/staff/animals/${data.animals.find((animal) => animal.animalId === item.note.animalId)?.id || ""}#medical`} className="text-sm font-semibold text-primary hover:underline">Open profile</Link></div>
-                    {item.note.staffNotes && <p className="mt-3 whitespace-pre-wrap text-sm"><strong>Clinic medical-team notes:</strong> {item.note.staffNotes}</p>}
-                    {item.note.followUpNotes && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Safe Haven follow-up notes:</strong> {item.note.followUpNotes}</p>}
-                    {item.note.surgeryOutcome && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Surgery outcome:</strong> {item.note.surgeryOutcome}</p>}
-                    {item.note.surgeryNotes && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Surgery notes:</strong> {item.note.surgeryNotes}</p>}
-                  </article>) : <p className="text-muted-foreground">{selectedAnimal ? `No medical or ClinicDay notes have been recorded for ${selectedAnimal.name} yet.` : "No medical history has been recorded yet."}</p>}
-                </div>
-              </section>}
-            </div>
           </div>
 
           {context.canStaff && <p className="mt-8 text-sm text-muted-foreground">A shorter medical overview is also available inside the Staff Portal.</p>}
