@@ -13,8 +13,10 @@ import {
   PawPrint,
   Stethoscope,
   UserRoundCheck,
+  Weight,
 } from "lucide-react";
 import {
+  airtableCreate,
   airtableList,
   airtableUpdate,
   airtableUploadAttachment,
@@ -33,6 +35,7 @@ const HOUSING_LOCATIONS = "tblmwvODdr1Iuvy72";
 
 const PRIMARY_PHOTO_FIELD_ID = "fldhyNKg0v9pfQ8If";
 const ADDITIONAL_PHOTOS_FIELD_ID = "fldqpTkG8BkqawCGc";
+const CARE_PHOTO_FIELD_ID = "fldr0uzypmyE1XdAK";
 
 function asNumber(value: unknown) {
   return typeof value === "number" ? value : null;
@@ -149,6 +152,7 @@ export default async function AnimalProfilePage({
       "Current Housing Location",
       "Microchip Number",
       "Microchip Registration Status",
+      "Microchip Manufacturer",
       "Bonded With",
       "From field: Bonded With",
       "Bonded Pair?",
@@ -256,6 +260,7 @@ export default async function AnimalProfilePage({
       "Follow-Up Date",
       "Weight (lb)",
       "Notes / Observation",
+      "Photo / Attachment",
       "Follow-Up Status",
     ], { sort: [{ field: "Date / Time", direction: "desc" }] }),
   ]);
@@ -280,9 +285,33 @@ export default async function AnimalProfilePage({
   const relatedActivity = activity.filter((record) => linked(record, "Animal", animalId));
   const relatedFosters = fosters.filter((record) => linked(record, "Animal", animalId));
   const relatedApplications = applications.filter((record) => linked(record, "Preferred Animal", animalId));
+  const pendingApplications = relatedApplications.filter((record) => !["Declined", "Withdrawn", "Adopted"].includes(asText(record.fields.Status)));
   const relatedAdoptions = adoptions.filter((record) => linked(record, "Animal", animalId));
   const relatedDocuments = documents.filter((record) => linked(record, "Animal", animalId));
   const relatedCare = dailyCare.filter((record) => linked(record, "Animal", animalId));
+  const observationEntries = relatedCare.filter((record) => asText(record.fields["Care Type"]) !== "Weight Check");
+  const weightHistory = [
+    ...relatedIntakes.flatMap((record) => {
+      const weight = asNumber(record.fields["Weight at Intake (lb)"]);
+      return weight === null ? [] : [{
+        id: `${record.id}-intake-weight`,
+        date: asText(record.fields["Intake Date"]),
+        weight,
+        source: "At intake",
+        staff: "",
+      }];
+    }),
+    ...relatedCare.flatMap((record) => {
+      const weight = asNumber(record.fields["Weight (lb)"]);
+      return weight === null ? [] : [{
+        id: `${record.id}-care-weight`,
+        date: asText(record.fields["Date / Time"]),
+        weight,
+        source: asText(record.fields["Care Type"]) === "Weight Check" ? "Weight check" : "Observation note",
+        staff: asText(record.fields["Completed By"]),
+      }];
+    }),
+  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   async function saveAnimal(formData: FormData) {
     "use server";
@@ -290,7 +319,6 @@ export default async function AnimalProfilePage({
     const current = (await airtableList(TABLES.animals, ["Pet Name", "Housing Type", "Current Housing Location"])).find((record) => record.id === animalId);
     if (!current) return;
 
-    const weight = optionalNumber(formData, "weight");
     const fee = optionalNumber(formData, "adoptionFee");
     const currentHousingType = asText(current.fields["Housing Type"]);
     const currentLocation = asStrings(current.fields["Current Housing Location"])[0] || "";
@@ -302,7 +330,6 @@ export default async function AnimalProfilePage({
       ...(field(formData, "dateOfBirth") ? { "Date of Birth": field(formData, "dateOfBirth"), "Estimated Date of Birth": null } : { "Date of Birth": null, "Estimated Date of Birth": field(formData, "estimatedDateOfBirth") || null }),
       Breed: field(formData, "breed"),
       "Color / Markings": field(formData, "color"),
-      "Weight (lb)": weight,
       "Adoption Fee": fee,
       "Adoption Fee Status": field(formData, "adoptionFeeStatus"),
       "Short Bio": field(formData, "shortBio"),
@@ -317,6 +344,7 @@ export default async function AnimalProfilePage({
       "Current Housing Location": currentLocation ? [currentLocation] : [],
       "Microchip Number": field(formData, "microchipNumber"),
       "Microchip Registration Status": field(formData, "microchipStatus"),
+      "Microchip Manufacturer": field(formData, "microchipManufacturer"),
       "Public Listing": formData.get("publicListing") === "on",
       ...(field(formData, "availableSince") ? { "Available Since": field(formData, "availableSince") } : { "Available Since": null }),
     }, true);
@@ -347,8 +375,89 @@ export default async function AnimalProfilePage({
     revalidatePath("/adopt");
   }
 
+  async function recordWeight(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Staff", "write");
+    const weight = optionalNumber(formData, "weight");
+    if (weight === null || weight <= 0) return;
+
+    const animalRecord = (await airtableList(
+      TABLES.animals,
+      ["Pet Name", "Current Housing Location"]
+    )).find((record) => record.id === animalId);
+    if (!animalRecord) return;
+
+    const currentLocation = asStrings(animalRecord.fields["Current Housing Location"])[0] || "";
+    await airtableCreate(
+      TABLES.dailyCare,
+      {
+        Animal: [animalId],
+        "Date / Time": new Date().toISOString(),
+        "Care Type": "Weight Check",
+        ...(currentLocation ? { "Housing Location": [currentLocation] } : {}),
+        "Completed By": current.displayName,
+        "Weight (lb)": weight,
+        "Follow-Up Needed": false,
+      },
+      true
+    );
+    await airtableUpdate(TABLES.animals, animalId, { "Weight (lb)": weight }, true);
+
+    revalidatePath(`/portal/staff/animals/${animalId}`);
+    revalidatePath("/portal/staff/animals");
+  }
+
+  async function recordCare(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Staff", "write");
+    const careType = field(formData, "careType");
+    const alertLevel = field(formData, "alertLevel");
+    const notes = field(formData, "notes");
+    const allowedCareTypes = ["Medication Support", "Behavior Observation", "Health Observation", "Grooming", "Other"];
+    const allowedAlertLevels = ["Monitor", "Needs Attention", "Urgent"];
+    if (!allowedCareTypes.includes(careType) || !allowedAlertLevels.includes(alertLevel) || !notes) return;
+
+    const animalRecord = (await airtableList(
+      TABLES.animals,
+      ["Pet Name", "Current Housing Location"]
+    )).find((record) => record.id === animalId);
+    if (!animalRecord) return;
+
+    const currentLocation = asStrings(animalRecord.fields["Current Housing Location"])[0] || "";
+    const followUpDate = field(formData, "followUpDate");
+    const followUpNeeded = ["Needs Attention", "Urgent"].includes(alertLevel) || Boolean(followUpDate);
+    const careRecord = await airtableCreate(
+      TABLES.dailyCare,
+      {
+        Animal: [animalId],
+        "Date / Time": new Date().toISOString(),
+        "Care Type": careType,
+        ...(currentLocation ? { "Housing Location": [currentLocation] } : {}),
+        "Completed By": current.displayName,
+        "Alert Level": alertLevel,
+        "Follow-Up Needed": followUpNeeded,
+        ...(followUpDate ? { "Follow-Up Date": followUpDate } : {}),
+        "Notes / Observation": notes,
+        ...(followUpNeeded
+          ? { "Follow-Up Status": ["Needs Attention", "Urgent"].includes(alertLevel) ? "Needs Attention" : "Not Due" }
+          : {}),
+      },
+      true
+    );
+
+    const file = formData.get("photo");
+    if (careRecord && file instanceof File && file.size) {
+      await airtableUploadAttachment(careRecord.id, CARE_PHOTO_FIELD_ID, file);
+    }
+
+    revalidatePath(`/portal/staff/animals/${animalId}`);
+    revalidatePath("/portal/staff/animals");
+    revalidatePath("/portal/staff/care");
+  }
+
   const status = asText(animal.fields["Adoption Status"]);
   const readiness = asText(animal.fields["Website Listing Readiness"]);
+  const isPublicListing = Boolean(animal.fields["Public Listing"]);
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -381,8 +490,8 @@ export default async function AnimalProfilePage({
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <StatusPill>{status || "No status"}</StatusPill>
-                  <StatusPill>{readiness || "Website readiness unavailable"}</StatusPill>
-                  {Boolean(animal.fields["Public Listing"]) && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Public listing</span>}
+                  <a href="#adoption-website-details" title="Open Adoption & website details" aria-label={`Website readiness: ${readiness || "unavailable"}. Open Adoption and website details.`} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold hover:bg-orange-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{readiness || "Website readiness unavailable"}</a>
+                  {isPublicListing && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Public listing</span>}
                 </div>
               </div>
 
@@ -400,20 +509,31 @@ export default async function AnimalProfilePage({
           </div>
         </header>
 
+        {pendingApplications.length > 0 && (
+          <a href="#adoption" className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-orange-300 bg-orange-50 px-5 py-4 text-orange-950 hover:bg-orange-100" role="status">
+            <span className="font-semibold">
+              {pendingApplications.length} adoption application{pendingApplications.length === 1 ? "" : "s"} awaiting review
+            </span>
+            <span className="text-sm font-semibold text-primary">Review applications</span>
+          </a>
+        )}
+
         <nav className="mb-8 flex gap-2 overflow-x-auto rounded-2xl border bg-white p-2 text-sm font-semibold shadow-sm">
           {[
             ["overview", "Overview"],
-            ["care", "Daily Care"],
+            ["weight", "Weight"],
+            ["observations", "Observations"],
             ["medical", "Medical"],
             ["timeline", "Timeline"],
-            ["foster", "Foster"],
-            ["adoption", "Adoption"],
+            ...(relatedFosters.length ? [["foster", "Foster"]] : []),
+            ...(relatedApplications.length || relatedAdoptions.length ? [["adoption", pendingApplications.length ? `Adoption (${pendingApplications.length})` : "Adoption"]] : []),
             ["documents", "Documents"],
             ["photos", "Photos"],
           ].map(([id, label]) => <a key={id} href={`#${id}`} className="whitespace-nowrap rounded-xl px-4 py-2 hover:bg-slate-50 hover:text-primary">{label}</a>)}
+          <Link href="/portal/staff/care" className="whitespace-nowrap rounded-xl px-4 py-2 hover:bg-slate-50 hover:text-primary">Housing</Link>
         </nav>
 
-        <section id="overview" className="mb-8 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+        <section id="overview" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <div className="mb-6 flex items-center gap-3">
             <PawPrint className="h-6 w-6 text-primary" />
             <div><h2 className="text-2xl font-bold">Overview</h2><p className="text-sm text-muted-foreground">Staff-owned animal information. System formulas and linked-record infrastructure stay protected.</p></div>
@@ -429,31 +549,43 @@ export default async function AnimalProfilePage({
               <div className="rounded-xl bg-slate-50 p-4 text-sm"><span className="font-medium">Current age</span><p className="mt-1 text-muted-foreground">{asText(animal.fields["Current Age Display"]) || "Birth date not yet recorded"}</p></div>
               <label className="text-sm font-medium">Breed<input name="breed" defaultValue={asText(animal.fields.Breed)} className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
               <label className="text-sm font-medium">Color / markings<input name="color" defaultValue={asText(animal.fields["Color / Markings"])} className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-              <label className="text-sm font-medium">Weight (lb)<input name="weight" type="number" min="0" step="0.1" defaultValue={asNumber(animal.fields["Weight (lb)"]) ?? ""} className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+              <div className="rounded-xl bg-slate-50 p-4 text-sm"><span className="font-medium">Current weight (lb)</span><p className="mt-1 text-muted-foreground">{asNumber(animal.fields["Weight (lb)"]) ?? "Not recorded"}</p><p className="mt-1 text-xs text-muted-foreground">Record new weights below to keep a dated history.</p></div>
             </div>
             <div className="rounded-2xl bg-slate-50 p-4 text-sm text-muted-foreground">
               <strong>Current placement:</strong> {currentLocation || asText(animal.fields["Housing Type"]) || "Not assigned"}. Use Housing Management or Foster Management to change placement so the related records stay consistent.
             </div>
             <details className="rounded-2xl bg-slate-50 p-4">
               <summary className="cursor-pointer text-sm font-semibold">Additional animal, identification & adoption details</summary>
-              <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                <label className="text-sm font-medium">Date of birth, if known<input name="dateOfBirth" type="date" defaultValue={asText(animal.fields["Date of Birth"]).slice(0,10)} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                <label className="text-sm font-medium">Estimated date of birth, if exact date is unknown<input name="estimatedDateOfBirth" type="date" defaultValue={asText(animal.fields["Estimated Date of Birth"]).slice(0,10)} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs text-muted-foreground">Use one or the other. Actual DOB takes priority if both are present.</span></label>
-                <label className="text-sm font-medium">Adoption fee<input name="adoptionFee" type="number" min="0" step="0.01" defaultValue={asNumber(animal.fields["Adoption Fee"]) ?? ""} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                <label className="text-sm font-medium">Fee status<select name="adoptionFeeStatus" defaultValue={asText(animal.fields["Adoption Fee Status"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Select</option>{["Standard","Reduced","Waived","Sponsored"].map((v)=><option key={v}>{v}</option>)}</select></label>
-                <label className="text-sm font-medium">Available since<input name="availableSince" type="date" defaultValue={asText(animal.fields["Available Since"]).slice(0,10)} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                <label className="text-sm font-medium">Microchip number<input name="microchipNumber" defaultValue={asText(animal.fields["Microchip Number"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                <label className="text-sm font-medium">Microchip registration<select name="microchipStatus" defaultValue={asText(animal.fields["Microchip Registration Status"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">{["No Microchip","Needs Registration","Registered to Safe Haven","Transferred to Adopter","Unknown"].map((v)=><option key={v}>{v}</option>)}</select></label>
+              <div className="mt-4 space-y-4">
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <label className="text-sm font-medium">Date of birth, if known<input name="dateOfBirth" type="date" defaultValue={asText(animal.fields["Date of Birth"]).slice(0,10)} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                  <label className="text-sm font-medium">Estimated date of birth, if exact date is unknown<input name="estimatedDateOfBirth" type="date" defaultValue={asText(animal.fields["Estimated Date of Birth"]).slice(0,10)} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs text-muted-foreground">Use one or the other. Actual DOB takes priority if both are present.</span></label>
+                  <label className="text-sm font-medium">Available since<input name="availableSince" type="date" defaultValue={asText(animal.fields["Available Since"]).slice(0,10)} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <label className="text-sm font-medium">Adoption fee<input name="adoptionFee" type="number" min="0" step="0.01" defaultValue={asNumber(animal.fields["Adoption Fee"]) ?? ""} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                  <label className="text-sm font-medium">Fee status<select name="adoptionFeeStatus" defaultValue={asText(animal.fields["Adoption Fee Status"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Select</option>{["Standard","Reduced","Waived","Sponsored"].map((v)=><option key={v}>{v}</option>)}</select></label>
+                </div>
+                <div className="grid gap-4 md:grid-cols-3">
+                  <label className="text-sm font-medium">Microchip number<input name="microchipNumber" defaultValue={asText(animal.fields["Microchip Number"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                  <label className="text-sm font-medium">Microchip registration<select name="microchipStatus" defaultValue={asText(animal.fields["Microchip Registration Status"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">{["No Microchip","Needs Registration","Registered to Safe Haven","Transferred to Adopter","Unknown"].map((v)=><option key={v}>{v}</option>)}</select></label>
+                  <label className="text-sm font-medium">Microchip manufacturer<input name="microchipManufacturer" defaultValue={asText(animal.fields["Microchip Manufacturer"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                </div>
               </div>
             </details>
 
-            <details className="rounded-2xl bg-slate-50 p-4">
+            <details id="adoption-website-details" className="scroll-mt-48 rounded-2xl bg-slate-50 p-4">
               <summary className="cursor-pointer text-sm font-semibold">Adoption & website details</summary>
               <div className="mt-4 space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  {[["goodWithCats","Good With Cats"],["goodWithDogs","Good With Dogs"],["goodWithChildren","Good With Children"],["houseTrained","House / Litter Trained"]].map(([name,label])=>(
+                <div className="grid gap-4 md:grid-cols-3">
+                  {[
+                    ["goodWithCats","Good With Cats"],
+                    ["goodWithDogs","Good With Dogs"],
+                    ["goodWithChildren","Good With Children"],
+                  ].map(([name,label])=>(
                     <label key={name} className="text-sm font-medium">{label}<select name={name} defaultValue={asText(animal.fields[label])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">{["Yes","No","Unknown"].map((v)=><option key={v}>{v}</option>)}</select></label>
                   ))}
+                  <label className="text-sm font-medium">House / Litter Trained<select name="houseTrained" defaultValue={asText(animal.fields["House / Litter Trained"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">{["Yes","No","Unknown"].map((v)=><option key={v}>{v}</option>)}</select></label>
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <label className="text-sm font-medium">Short bio<textarea name="shortBio" rows={5} defaultValue={asText(animal.fields["Short Bio"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
@@ -461,8 +593,8 @@ export default async function AnimalProfilePage({
                   <label className="text-sm font-medium">Medical summary<textarea name="medicalSummary" rows={4} defaultValue={asText(animal.fields["Medical Summary"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                   <label className="text-sm font-medium">Adoption includes<textarea name="adoptionIncludes" rows={4} defaultValue={asText(animal.fields["Adoption Includes"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                 </div>
-                <div className="rounded-xl border bg-white p-4">
-                  <label className="flex items-start gap-3 text-sm"><input name="publicListing" type="checkbox" defaultChecked={Boolean(animal.fields["Public Listing"])} className="mt-1" /><span><strong>Publish on adoption website</strong><span className="mt-1 block text-muted-foreground">The animal displays only when the readiness formula is also Ready.</span></span></label>
+                <div className={`rounded-xl border p-4 transition-colors ${isPublicListing ? "bg-white" : "border-orange-400 bg-orange-50 shadow-[0_0_0_3px_rgba(249,115,22,0.24)]"}`}>
+                  <label className="flex items-start gap-3 text-sm"><input name="publicListing" type="checkbox" defaultChecked={isPublicListing} className="mt-0.5 h-6 w-6 shrink-0 accent-orange-500" /><span><strong>Publish on adoption website</strong><span className="mt-1 block text-muted-foreground">The animal displays only when the readiness formula is also Ready.</span></span></label>
                   <p className="mt-3 text-sm text-muted-foreground"><strong>Website readiness:</strong> {readiness || "Not calculated"}</p>
                 </div>
               </div>
@@ -472,19 +604,82 @@ export default async function AnimalProfilePage({
           </form>
         </section>
 
-        <section id="care" className="mb-8 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <ClipboardCheck className="h-6 w-6 text-primary" />
+        <section id="care" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+          <div id="weight" className="mb-6 scroll-mt-48 rounded-2xl border bg-white p-5">
+            <div className="mb-4 flex items-center gap-3">
+              <Weight className="h-6 w-6 text-primary" />
               <div>
-                <h2 className="text-2xl font-bold">Daily Care</h2>
-                <p className="text-sm text-muted-foreground">Feeding, cleaning, enrichment, exercise, weight, behavior, health observations, and follow-up.</p>
+                <h2 className="text-2xl font-bold">Weight Update</h2>
+                <p className="text-sm text-muted-foreground">Enter and review this animal’s intake weight and later weight updates. Each saved weight automatically records the date and time it is entered.</p>
               </div>
             </div>
-            <Link href="/portal/staff/care" className="text-sm font-semibold text-primary hover:underline">Open Daily Care & Housing</Link>
+            {weightHistory.length > 0 && (
+              <div className="mt-4">
+                <h4 className="font-semibold">Weight history</h4>
+                <div className="mt-2 divide-y">
+                  {weightHistory.map((entry) => (
+                    <div key={entry.id} className="grid gap-1 py-3 text-sm sm:grid-cols-[1fr_auto_auto] sm:items-center sm:gap-6">
+                      <p className="text-muted-foreground">{formatDate(entry.date, true) || "Date not recorded"} · {entry.source}{entry.staff ? ` · ${entry.staff}` : ""}</p>
+                      <p className="font-semibold">{entry.weight} lb</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="mt-4 rounded-xl bg-slate-50 p-4">
+              <h4 className="font-semibold">Record Weight</h4>
+              <form action={recordWeight} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <label className="block text-sm font-medium">Weight (lb)
+                  <input name="weight" type="number" min="0.1" step="0.1" required className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" />
+                </label>
+                <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Record Weight</button>
+              </form>
+            </div>
           </div>
+
+          <div id="observations" className="mb-4 scroll-mt-48 flex items-center gap-3">
+            <ClipboardCheck className="h-6 w-6 text-primary" />
+            <div>
+              <h2 className="text-2xl font-bold">Observations &amp; Concerns</h2>
+              <p className="text-sm text-muted-foreground">Record medication, notable behavior or health observations, and follow-up for this animal.</p>
+            </div>
+          </div>
+          <form action={recordCare} className="mb-6 space-y-4 rounded-2xl bg-slate-50 p-5 md:p-6">
+            <h3 className="font-bold">Record an observation or concern</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block text-sm font-medium">Entry type
+                <select name="careType" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">
+                  <option value="" disabled>Select entry type</option>
+                  <option value="Medication Support">Medication</option>
+                  <option value="Behavior Observation">Behavior observation</option>
+                  <option value="Health Observation">Health observation</option>
+                  <option value="Grooming">Grooming / hygiene</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium">Alert level
+                <select name="alertLevel" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">
+                  <option value="" disabled>Select alert level</option>
+                  {["Monitor", "Needs Attention", "Urgent"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="block text-sm font-medium">Notes / observation
+              <textarea name="notes" required rows={4} placeholder="Record what you observed, medication given, or what staff should follow up on." className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" />
+            </label>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block text-sm font-medium">Follow-up date, if needed
+                <input name="followUpDate" type="date" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" />
+              </label>
+            </div>
+            <label className="block text-sm font-medium">Photo or attachment, if helpful
+              <input name="photo" type="file" accept="image/*,.pdf" className="mt-2 block w-full rounded-xl border bg-white px-3 py-2.5 text-sm" />
+            </label>
+            <button className="rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-sm hover:opacity-90">Save Note</button>
+          </form>
+
           <div className="space-y-3">
-            {relatedCare.length ? relatedCare.slice(0, 30).map((record) => {
+            {observationEntries.length ? observationEntries.slice(0, 30).map((record) => {
               const locationId = asStrings(record.fields["Housing Location"])[0];
               const location = locationById.get(locationId);
               const alert = asText(record.fields["Alert Level"]);
@@ -492,7 +687,7 @@ export default async function AnimalProfilePage({
                 <article key={record.id} className="rounded-2xl bg-slate-50 p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="font-semibold">{asText(record.fields["Care Type"]) || "Care entry"}</p>
+                      <p className="font-semibold">{asText(record.fields["Care Type"]) || "Observation or concern"}</p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {formatDate(record.fields["Date / Time"], true)}
                         {asText(record.fields["Completed By"]) ? ` · ${asText(record.fields["Completed By"])}` : ""}
@@ -502,6 +697,9 @@ export default async function AnimalProfilePage({
                     {alert && alert !== "Normal" && <StatusPill>{alert}</StatusPill>}
                   </div>
                   {asText(record.fields["Notes / Observation"]) && <p className="mt-3 text-sm">{asText(record.fields["Notes / Observation"])}</p>}
+                  {attachments(record.fields["Photo / Attachment"]).map((file) => (
+                    <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-3 block text-sm font-semibold text-primary hover:underline">{file.filename}</a>
+                  ))}
                   <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
                     {asNumber(record.fields["Weight (lb)"]) !== null && <span>Weight: {asNumber(record.fields["Weight (lb)"])} lb</span>}
                     {Boolean(record.fields["Follow-Up Needed"]) && <span>Follow-up: {asText(record.fields["Follow-Up Status"]) || "Needed"}</span>}
@@ -509,11 +707,11 @@ export default async function AnimalProfilePage({
                   </div>
                 </article>
               );
-            }) : <Empty>No daily care entries have been recorded for this animal yet.</Empty>}
+            }) : <Empty>No observations or concerns have been recorded for this animal yet.</Empty>}
           </div>
         </section>
 
-        <section id="medical" className="mb-8 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+        <section id="medical" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <div className="mb-5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3"><Stethoscope className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Medical</h2><p className="text-sm text-muted-foreground">Complete medical history for this animal.</p></div></div>
             <Link href="/portal/medical" className="text-sm font-semibold text-primary hover:underline">Open Medical Portal</Link>
@@ -528,7 +726,7 @@ export default async function AnimalProfilePage({
           </div>
         </section>
 
-        <section id="timeline" className="mb-8 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+        <section id="timeline" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <div className="mb-5 flex items-center gap-3"><Activity className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Timeline</h2><p className="text-sm text-muted-foreground">Chronological activity from the Animal Activity table.</p></div></div>
           <div className="space-y-3">
             {relatedActivity.length ? relatedActivity.map((record)=>(
@@ -538,7 +736,8 @@ export default async function AnimalProfilePage({
           {relatedIntakes.length > 0 && <div className="mt-6 border-t pt-6"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><ClipboardList className="h-5 w-5 text-primary"/><h3 className="font-bold">Intake history</h3></div><Link href="/portal/staff/intake" className="text-sm font-semibold text-primary hover:underline">Open Intake Management</Link></div>{relatedIntakes.map((record)=><article key={record.id} className="mb-3 rounded-2xl bg-slate-50 p-5 text-sm"><p className="font-semibold">{asText(record.fields["Intake Type"])||"Intake"} · {formatDate(record.fields["Intake Date"])}</p><p className="mt-2 text-muted-foreground">{[asText(record.fields["Source Person / Organization"]),asText(record.fields["Found / Origin Location"])].filter(Boolean).join(" · ")}</p>{asText(record.fields["Intake Notes"])&&<p className="mt-2">{asText(record.fields["Intake Notes"])}</p>}</article>)}</div>}
         </section>
 
-        <section id="foster" className="mb-8 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+        {relatedFosters.length > 0 && (
+        <section id="foster" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3"><HeartHandshake className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Foster</h2><p className="text-sm text-muted-foreground">Placement history and care follow-up.</p></div></div>
             <Link href="/portal/staff/fosters" className="text-sm font-semibold text-primary hover:underline">Open Foster Management</Link>
@@ -549,8 +748,10 @@ export default async function AnimalProfilePage({
             )):<Empty>No foster placements are linked to this animal.</Empty>}
           </div>
         </section>
+        )}
 
-        <section id="adoption" className="mb-8 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+        {(relatedApplications.length > 0 || relatedAdoptions.length > 0) && (
+        <section id="adoption" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3"><UserRoundCheck className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Adoption</h2><p className="text-sm text-muted-foreground">Applications and completed adoption records tied to this animal.</p></div></div>
             <Link href="/portal/staff/adoptions" className="text-sm font-semibold text-primary hover:underline">Open Adoption Management</Link>
@@ -560,8 +761,9 @@ export default async function AnimalProfilePage({
             <div><h3 className="mb-3 font-bold">Adoptions</h3><div className="space-y-3">{relatedAdoptions.length?relatedAdoptions.map((record)=><article key={record.id} className="rounded-2xl bg-slate-50 p-5"><p className="font-semibold">{asText(record.fields["Adoption ID"])||"Adoption"}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(record.fields["Adoption Date"])}</p>{asNumber(record.fields["Adoption Fee Paid"])!==null&&<p className="mt-2 text-sm">Fee paid: ${asNumber(record.fields["Adoption Fee Paid"])?.toFixed(2)}</p>}{asText(record.fields["Placement Notes"])&&<p className="mt-2 text-sm">{asText(record.fields["Placement Notes"])}</p>}</article>):<Empty>No completed adoption record is linked to this animal.</Empty>}</div></div>
           </div>
         </section>
+        )}
 
-        <section id="documents" className="mb-8 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+        <section id="documents" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-3"><FileText className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Documents</h2><p className="text-sm text-muted-foreground">Agreements and files linked to this animal.</p></div></div><Link href="/portal/staff/documents" className="text-sm font-semibold text-primary hover:underline">Open Documents & Agreements</Link></div>
           <div className="space-y-3">
             {relatedDocuments.length?relatedDocuments.map((record)=>{
@@ -571,7 +773,7 @@ export default async function AnimalProfilePage({
           </div>
         </section>
 
-        <section id="photos" className="rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+        <section id="photos" className="scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
           <div className="mb-5 flex items-center gap-3"><ImageIcon className="h-6 w-6 text-primary" /><div><h2 className="text-2xl font-bold">Photos</h2><p className="text-sm text-muted-foreground">Primary and additional animal photos stored with the Airtable record.</p></div></div>
           <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[...primaryPhotos,...additionalPhotos].map((photo,index)=><figure key={photo.url} className="overflow-hidden rounded-2xl border bg-slate-50"><img src={photo.url} alt={`${asText(animal.fields["Pet Name"])} photo ${index+1}`} className="aspect-square w-full object-cover"/><figcaption className="p-3 text-xs text-muted-foreground">{index===0?"Primary photo":photo.filename}</figcaption></figure>)}
