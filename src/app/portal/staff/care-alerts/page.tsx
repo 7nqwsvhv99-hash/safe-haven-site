@@ -109,7 +109,7 @@ export default async function CareAlertsPage({ searchParams }: { searchParams: P
               <div className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
                 <p><strong>Status:</strong> {alertStatus(record)}</p><p><strong>Routed roles:</strong> {asStrings(record.fields["Routed Roles"]).join(", ") || "Shelter Manager, Animal Care Staff"}</p>
                 <p><strong>Assigned role:</strong> {asText(record.fields["Assigned Role"]) || "Shelter Manager"}</p><p><strong>Assigned to:</strong> {asText(record.fields["Assigned To"]) || "Unassigned individual"}</p>
-                {record.fields["Follow-Up Date"] && <p><strong>Follow-up date:</strong> {fmt(record.fields["Follow-Up Date"])}</p>}
+                {Boolean(record.fields["Follow-Up Date"]) && <p><strong>Follow-up date:</strong> {fmt(record.fields["Follow-Up Date"])}</p>}
                 {asText(record.fields["Acknowledged By"]) && <p><strong>Acknowledged:</strong> {asText(record.fields["Acknowledged By"])} · {fmt(record.fields["Acknowledged At"])}</p>}
                 {asText(record.fields["Resolved By"]) && <p><strong>Resolved:</strong> {asText(record.fields["Resolved By"])} · {fmt(record.fields["Resolved At"])}</p>}
                 {asText(record.fields["Resolution Notes"]) && <p className="sm:col-span-2"><strong>Resolution notes:</strong> {asText(record.fields["Resolution Notes"])}</p>}

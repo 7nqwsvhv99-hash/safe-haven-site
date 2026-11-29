@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { Activity, AlertCircle, ArrowLeft, ClipboardPlus, Pill, Stethoscope } from "lucide-react";
+import { Activity, AlertCircle, ArrowLeft, ClipboardPlus, Pill, Stethoscope, TriangleAlert } from "lucide-react";
 import {
   airtableCreate,
   airtableUpdate,
@@ -137,7 +137,7 @@ export default async function MedicalPortalPage({
             {reviewOnly && <Link href="/portal/medical" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Open full Medical Portal</Link>}
           </div>
 
-          <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <div className="rounded-2xl border bg-white p-5 shadow-sm">
               <Activity className="mb-3 h-5 w-5 text-primary" />
               <p className="text-3xl font-bold">{activeAnimals.length}</p>
@@ -148,11 +148,9 @@ export default async function MedicalPortalPage({
               <p className="text-3xl font-bold">{data.pendingReview.length}</p>
               <p className="mt-1 text-sm text-muted-foreground">Awaiting medical review</p>
             </div>
-            <div className="rounded-2xl border bg-white p-5 shadow-sm">
-              <Stethoscope className="mb-3 h-5 w-5 text-primary" />
-              <p className="text-3xl font-bold">{data.records.length}</p>
-              <p className="mt-1 text-sm text-muted-foreground">Medical history entries</p>
-            </div>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><Activity className="mb-3 h-5 w-5 text-primary" /><p className="text-3xl font-bold">{data.careAlertCounts.monitor}</p><p className="mt-1 text-sm text-muted-foreground">Monitoring</p></Link>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><TriangleAlert className="mb-3 h-5 w-5 text-orange-600" /><p className="text-3xl font-bold">{data.careAlertCounts.needsAttention}</p><p className="mt-1 text-sm text-muted-foreground">Needs attention</p></Link>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-red-300"><AlertCircle className="mb-3 h-5 w-5 text-red-600" /><p className="text-3xl font-bold">{data.careAlertCounts.urgent}</p><p className="mt-1 text-sm text-muted-foreground">Urgent</p></Link>
           </section>
 
           <div className={reviewOnly ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 xl:grid-cols-[0.85fr_1.15fr]"}>
