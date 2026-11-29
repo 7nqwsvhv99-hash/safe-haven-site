@@ -128,7 +128,7 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
     },
   ];
 
-  const peopleOperations = [
+  const staffOperations = [
     { title: "My Shift", description: "Clock in or out, view assigned tasks, and hand off unfinished work.", href: "/portal/staff/my-shift", icon: CalendarDays },
     { title: "Record Phone/In-Person Message", description: "Record visitor inquiries and send follow-up work to the appropriate leader.", href: "/portal/staff/contact-messages", icon: ClipboardList },
     { title: "Tasks & Shift Handoffs", description: "Review assigned work, pass information to the next shift, and follow up on unfinished tasks.", href: "/portal/staff/tasks", icon: ClipboardList },
@@ -139,16 +139,19 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
       icon: CalendarDays,
     },
     {
-      title: "Volunteer Opportunity Requests",
-      description: "Review requests from current volunteers who want to help in another area.",
-      href: "/portal/staff/volunteer-opportunities",
-      icon: ClipboardList,
-    },
-    {
       title: "Staff Onboarding",
       description: "Training materials, assigned onboarding tasks, and completion reviews.",
       href: "/portal/staff/training",
       icon: Users,
+    },
+  ];
+
+  const volunteerOperations = [
+    {
+      title: "Volunteer Opportunity Requests",
+      description: "Review requests from current volunteers who want to help in another area.",
+      href: "/portal/staff/volunteer-opportunities",
+      icon: ClipboardList,
     },
     ...(context.canViewOnboarding
       ? [{
@@ -156,6 +159,14 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
           description: "Applications, credentials, waivers, roster links, and portal access.",
           href: "/portal/staff/onboarding",
           icon: UserCheck,
+        }]
+      : []),
+    ...(context.isAdministrator || context.roles.some((role) => ["Volunteer Coordinator", "Shelter Manager", "Executive Director"].includes(role))
+      ? [{
+          title: "Event Volunteer Shifts",
+          description: "Assign portal invitations and track event shift commitments.",
+          href: "/portal/staff/event-volunteers",
+          icon: CalendarDays,
         }]
       : []),
   ];
@@ -185,14 +196,6 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
       href: "/portal/staff/event-reservations",
       icon: CalendarDays,
     },
-    ...(context.isAdministrator || context.roles.some((role) => ["Volunteer Coordinator", "Shelter Manager", "Executive Director"].includes(role))
-      ? [{
-          title: "Event Volunteer Shifts",
-          description: "Assign portal invitations and track event shift commitments.",
-          href: "/portal/staff/event-volunteers",
-          icon: CalendarDays,
-        }]
-      : []),
     {
       title: "Internal Safe Haven Clinic Application",
       description: "Open the internal clinic application form.",
@@ -275,10 +278,11 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
             <nav className="flex flex-wrap gap-2" aria-label="Staff Navigation">
               {[
                 ["Animal Care", "#animal-care"],
-                ["Staff & Volunteers", "#people-volunteers"],
+                ["Staff Operations", "#staff-operations"],
+                ["Volunteer Operations", "#volunteer-operations"],
                 ["Medical", "/portal/medical"],
                 ["Inventory", "/portal/staff/inventory"],
-                ["Operations", "#operations"],
+                ["Shelter Operations", "#operations"],
                 ["Reports", "/portal/staff/reports"],
                 ["Record Message", "/portal/staff/contact-messages"],
                 ["My Shift", "/portal/staff/my-shift"],
@@ -325,12 +329,31 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
             </div>
           </section>
 
-          <section id="people-volunteers" className="scroll-mt-36">
+          <section id="staff-operations" className="scroll-mt-36">
             <div className="mb-4">
-              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Staff & Volunteer Operations</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Staff Operations</p>
             </div>
             <div className="mb-10 grid gap-4 md:grid-cols-2">
-              {peopleOperations.map(({ title, description, href, icon }) => (
+              {staffOperations.map(({ title, description, href, icon }) => (
+                <Link key={title} href={href} className={cardClass}>
+                  <div className="flex items-start gap-4">
+                    <IconTile icon={icon} />
+                    <div>
+                      <h2 className="text-xl font-bold">{title}</h2>
+                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          <section id="volunteer-operations" className="scroll-mt-36">
+            <div className="mb-4">
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Volunteer Operations</p>
+            </div>
+            <div className="mb-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {volunteerOperations.map(({ title, description, href, icon }) => (
                 <Link key={title} href={href} className={cardClass}>
                   <div className="flex items-start gap-4">
                     <IconTile icon={icon} />
@@ -346,7 +369,7 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
 
           <section id="operations" className="scroll-mt-36">
             <div className="mb-4">
-              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Operations</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">Shelter Operations</p>
             </div>
             <div className="mb-6 grid gap-4 md:grid-cols-3">
               {operations.map(({ title, description, href, icon }) => (
