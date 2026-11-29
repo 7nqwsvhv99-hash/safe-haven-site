@@ -93,7 +93,7 @@ export default async function MedicalPortalPage({
     ...timelineClinicNotes.map((note) => ({ kind: "clinicday" as const, id: `${note.animalId}-${note.caseNumber}`, date: note.clinicDate, note })),
   ].sort((a, b) => b.date.localeCompare(a.date));
   const visibleMedicationSchedules = data.medicationSchedules.filter((schedule) => !selectedAnimalId || schedule.animal?.id === selectedAnimalId);
-  const visiblePendingReview = selectedAnimalId ? data.pendingReview.filter((record) => record.animal?.id === selectedAnimalId) : [];
+  const visiblePendingReview = data.pendingReview;
 
   async function addMedicalEntry(formData: FormData) {
     "use server";
@@ -329,6 +329,11 @@ export default async function MedicalPortalPage({
 
 
 
+          <section className="mb-6 rounded-3xl border bg-white p-7 shadow-sm">
+            <div className="mb-5 flex items-center gap-3"><AlertCircle className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Awaiting Review</h2></div>
+            {visiblePendingReview.length ? <div className="space-y-4">{visiblePendingReview.map((record) => <div key={record.id}><MedicalRecordCard record={record} />{(context.roles.includes("Medical") || context.isAdministrator) && <form action={updateReviewStatus} className="mt-2 flex flex-wrap gap-2 pl-2"><input type="hidden" name="recordId" value={record.id} />{(["Reviewed", "Follow-Up Needed", "Resolved"] as const).map((status) => <button key={status} name="status" value={status} className="rounded-full border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">{status}</button>)}</form>}</div>)}</div> : <p className="text-muted-foreground">No animals are currently awaiting veterinary review.</p>}
+          </section>
+
           <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border bg-white p-4 shadow-sm">
             {reviewOnly && <input type="hidden" name="view" value="review" />}
             <label className="min-w-56 flex-1 text-sm font-medium">Select an animal to review or record care
@@ -336,11 +341,6 @@ export default async function MedicalPortalPage({
             </label>
             <button className="rounded-full border bg-white px-5 py-2.5 font-semibold hover:bg-slate-100">Open animal record</button>
           </form>
-
-          <section className="mb-6 rounded-3xl border bg-white p-7 shadow-sm">
-            <div className="mb-5 flex items-center gap-3"><AlertCircle className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Awaiting Review</h2></div>
-            {!selectedAnimal ? <p className="text-muted-foreground">Choose an animal above to see its pending veterinary reviews.</p> : visiblePendingReview.length ? <div className="space-y-4">{visiblePendingReview.map((record) => <div key={record.id}><MedicalRecordCard record={record} />{(context.roles.includes("Medical") || context.isAdministrator) && <form action={updateReviewStatus} className="mt-2 flex flex-wrap gap-2 pl-2"><input type="hidden" name="recordId" value={record.id} />{(["Reviewed", "Follow-Up Needed", "Resolved"] as const).map((status) => <button key={status} name="status" value={status} className="rounded-full border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">{status}</button>)}</form>}</div>)}</div> : <p className="text-muted-foreground">No medical entries for {selectedAnimal.name} are awaiting review.</p>}
-          </section>
 
           <div className="space-y-6">
             {!reviewOnly && <div className="space-y-6">
@@ -358,12 +358,12 @@ export default async function MedicalPortalPage({
                     </select>
                   </label>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="block text-sm font-medium">Clinical status<select name="clinicalStatus" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Select status if applicable</option>{["Planned", "Ordered", "Sample Collected", "Awaiting Result", "Result Available", "Reviewed", "Cancelled"].map((status) => <option key={status}>{status}</option>)}</select></label>
+                    <label className="block text-sm font-medium">Clinical status<select name="clinicalStatus" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Select status if applicable</option>{["Ordered", "Awaiting Result", "Result Available", "Reviewed", "Cancelled"].map((status) => <option key={status}>{status}</option>)}</select></label>
                     <label className="block text-sm font-medium">Clinic / facility, if applicable<input name="clinicFacility" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
                   </div>
                   <label className="block text-sm font-medium">Reason, clinical question, or concern<textarea name="reason" rows={3} className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
                   <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-sm"><input name="needsReview" type="checkbox" className="mt-1 h-5 w-5 accent-orange-500" /><span><strong>Needs veterinarian review</strong><span className="mt-1 block text-muted-foreground">Flag this entry for veterinary review.</span></span></label>
-                  <label className="block text-sm font-medium">Assessment, result, test ordered, or procedure details<textarea name="treatment" rows={3} className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
+                  <label className="block text-sm font-medium">Clinical summary or assessment<textarea name="treatment" rows={3} className="mt-2 w-full rounded-xl border px-3 py-2" /><span className="mt-1 block text-xs text-muted-foreground">For lab results, enter each measured value in Structured lab results below. Use this field for interpretation, assessment, or care performed.</span></label>
                   <label className="block text-sm font-medium">Additional clinical notes<textarea name="notes" rows={2} className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
                   <label className="block text-sm font-medium">Follow-up date<input name="followUpDate" type="date" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
                   <details className="rounded-2xl border bg-white p-4">

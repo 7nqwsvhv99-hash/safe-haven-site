@@ -32,7 +32,7 @@ export function LabResultFields() {
               <label className="text-sm font-medium sm:col-span-2">Reference range<input name="labReferenceRange" placeholder="e.g. 30–45%" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
               <label className="text-sm font-medium">Reference low, if numeric<input name="labReferenceLow" type="number" step="any" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
               <label className="text-sm font-medium">Reference high, if numeric<input name="labReferenceHigh" type="number" step="any" className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
-              <label className="text-sm font-medium">Flag<select name="labFlag" defaultValue="Not flagged" className="mt-2 w-full rounded-xl border bg-white px-3 py-2"><option>Not flagged</option><option>Normal</option><option>Low</option><option>High</option><option>Abnormal</option><option>Critical</option></select></label>
+              <label className="text-sm font-medium">Flag<select name="labFlag" defaultValue="Not flagged" className="mt-2 w-full rounded-xl border bg-white px-3 py-2"><option>Not flagged</option><option>Outside reference range</option><option>Critical</option></select><span className="mt-1 block text-xs text-muted-foreground">Use the lab&apos;s reference interval; reserve Critical for results requiring urgent attention.</span></label>
               <label className="text-sm font-medium sm:col-span-2">Notes for this result<textarea name="labResultNotes" rows={2} className="mt-2 w-full rounded-xl border px-3 py-2" /></label>
             </div>
           </div>
