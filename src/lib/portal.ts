@@ -6,12 +6,14 @@ import { getSafeHavenAirtableConfig } from "./airtable-config";
 import { currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 
-const TABLE_KEYS = ["portalAccess","announcements","publicAnnouncements","publicShelterHours","publicHoursExceptions","currentNeeds","volunteers","volunteerHours","volunteerShifts","volunteerOpportunityRequests","clinicMembers","clinicDates","clinicResponses","vetClinicPreferences","inventory","events","eventTicketOptions","eventReservations","eventVolunteerInvitations","volunteerApplications","fosterApplications","fosterPlacements","animals","medicalRecords","fosterResources","fosterUpdates","housingLocations","dailyCare","medicationSchedules","adoptionApplications","adoptions","documents","animalIntakes","surrenderRequests","inventoryTransactions","staffTasks","staffSchedule","recurringShifts","scheduleRequests","scheduleExceptions","coverageOffers","timeEntries","shiftChecklist","contactMessages","testimonials","newsletterSubscribers","donations","donors","people","contactLog","publishedTrainingMaterial"] as const;
+const TABLE_KEYS = ["portalAccess","announcements","publicAnnouncements","publicShelterHours","publicHoursExceptions","currentNeeds","volunteers","volunteerHours","volunteerShifts","volunteerOpportunityRequests","clinicMembers","clinicDates","clinicResponses","vetClinicPreferences","inventory","events","eventTicketOptions","eventReservations","eventVolunteerInvitations","volunteerApplications","fosterApplications","fosterPlacements","animals","medicalRecords","clinicalLabResults","fosterResources","fosterUpdates","housingLocations","dailyCare","medicationSchedules","adoptionApplications","adoptions","documents","animalIntakes","surrenderRequests","inventoryTransactions","staffTasks","staffSchedule","recurringShifts","scheduleRequests","scheduleExceptions","coverageOffers","timeEntries","shiftChecklist","contactMessages","testimonials","newsletterSubscribers","donations","donors","people","contactLog","publishedTrainingMaterial"] as const;
 type TableKey = typeof TABLE_KEYS[number];
 const TABLES = new Proxy({} as Record<TableKey,string>, { get: (_target,key) => {
   if (typeof key !== "string" || !TABLE_KEYS.includes(key as TableKey)) return undefined;
   const value = key === "medicationSchedules"
     ? getSafeHavenAirtableConfig().tables[key] || "tblyJnFjMd30c4kgR"
+    : key === "clinicalLabResults"
+      ? getSafeHavenAirtableConfig().tables[key] || "tbltCLSUkfvPAaqK6"
     : getSafeHavenAirtableConfig().tables[key];
   if (!value) throw new Error(`Airtable table configuration is missing for ${key}.`);
   return value;
@@ -1057,7 +1059,7 @@ export async function getStaffPortalData() {
 }
 
 export async function getMedicalPortalData() {
-  const [animals, records, careAlerts] = await Promise.all([
+  const [animals, records, careAlerts, medicationSchedules, labResults] = await Promise.all([
     airtableList(
       TABLES.animals,
       ["Animal ID", "Pet Name", "Species", "Adoption Status", "Medical Summary"],
@@ -1069,8 +1071,11 @@ export async function getMedicalPortalData() {
         "Animal",
         "Date / Time",
         "Record Type",
+        "Clinical Event Type",
+        "Clinical Status",
         "Source",
         "Provider / Veterinarian",
+        "Clinic / Facility",
         "Reason / Complaint",
         "Assessment / Diagnosis",
         "Treatment / Procedure",
@@ -1082,6 +1087,7 @@ export async function getMedicalPortalData() {
         "Follow-Up Required",
         "Follow-Up Date",
         "Notes",
+        "Medical Documents",
         "Follow-Up Status",
         "Needs Veterinarian Review",
         "Veterinary Review Status",
@@ -1090,6 +1096,14 @@ export async function getMedicalPortalData() {
       { sort: [{ field: "Date / Time", direction: "desc" }] }
     ),
     airtableList(TABLES.dailyCare, ["Alert Level", "Alert Status"]),
+    airtableList(TABLES.medicationSchedules, [
+      "Schedule Name", "Animal", "Medication / Product", "Dose", "Route", "Timing", "Interval Hours",
+      "Next Dose Due", "Schedule Type", "Status", "Instructions", "Created By",
+    ], { sort: [{ field: "Next Dose Due", direction: "asc" }] }),
+    airtableList(TABLES.clinicalLabResults, [
+      "Medical Record", "Test / Panel", "Analyte", "Result Value", "Numeric Value", "Unit",
+      "Reference Range", "Reference Low", "Reference High", "Flag", "Resulted At", "Result Notes",
+    ], { sort: [{ field: "Resulted At", direction: "desc" }] }),
   ]);
 
   const animalById = new Map(
@@ -1106,6 +1120,22 @@ export async function getMedicalPortalData() {
     ])
   );
 
+  const mappedLabResults = labResults.map((record) => ({
+    id: record.id,
+    medicalRecordId: asStrings(record.fields["Medical Record"])[0] || "",
+    testPanel: asText(record.fields["Test / Panel"]),
+    analyte: asText(record.fields.Analyte),
+    resultValue: asText(record.fields["Result Value"]),
+    numericValue: asNumber(record.fields["Numeric Value"]),
+    unit: asText(record.fields.Unit),
+    referenceRange: asText(record.fields["Reference Range"]),
+    referenceLow: asNumber(record.fields["Reference Low"]),
+    referenceHigh: asNumber(record.fields["Reference High"]),
+    flag: asText(record.fields.Flag),
+    resultedAt: safeDate(record.fields["Resulted At"]),
+    notes: asText(record.fields["Result Notes"]),
+  }));
+
   const mappedRecords = records.map((record) => {
     const animal = animalById.get(asStrings(record.fields.Animal)[0]);
     return {
@@ -1113,8 +1143,11 @@ export async function getMedicalPortalData() {
       animal,
       dateTime: safeDate(record.fields["Date / Time"]),
       recordType: asText(record.fields["Record Type"]),
+      clinicalEventType: asText(record.fields["Clinical Event Type"]),
+      clinicalStatus: asText(record.fields["Clinical Status"]),
       source: asText(record.fields.Source),
       provider: asText(record.fields["Provider / Veterinarian"]),
+      clinicFacility: asText(record.fields["Clinic / Facility"]),
       reason: asText(record.fields["Reason / Complaint"]),
       assessment: asText(record.fields["Assessment / Diagnosis"]),
       treatment: asText(record.fields["Treatment / Procedure"]),
@@ -1126,6 +1159,8 @@ export async function getMedicalPortalData() {
       followUpRequired: Boolean(record.fields["Follow-Up Required"]),
       followUpDate: safeDate(record.fields["Follow-Up Date"]),
       notes: asText(record.fields.Notes),
+      labResults: mappedLabResults.filter((result) => result.medicalRecordId === record.id),
+      documents: Array.isArray(record.fields["Medical Documents"]) ? (record.fields["Medical Documents"] as { url?: unknown; filename?: unknown }[]).map((file) => ({ url: asText(file.url), filename: asText(file.filename) || "Medical document" })).filter((file) => file.url) : [],
       followUpStatus: asText(record.fields["Follow-Up Status"]),
       needsVeterinarianReview: Boolean(record.fields["Needs Veterinarian Review"]),
       veterinaryReviewStatus: asText(record.fields["Veterinary Review Status"]),
@@ -1136,6 +1171,20 @@ export async function getMedicalPortalData() {
   return {
     animals: Array.from(animalById.values()).filter((animal) => animal.name),
     records: mappedRecords,
+    medicationSchedules: medicationSchedules.map((record) => ({
+      id: record.id,
+      animal: animalById.get(asStrings(record.fields.Animal)[0]),
+      medication: asText(record.fields["Medication / Product"]),
+      dose: asText(record.fields.Dose),
+      route: asText(record.fields.Route),
+      timing: asText(record.fields.Timing),
+      intervalHours: asNumber(record.fields["Interval Hours"]),
+      nextDoseDue: safeDate(record.fields["Next Dose Due"]),
+      scheduleType: asText(record.fields["Schedule Type"]),
+      status: asText(record.fields.Status),
+      instructions: asText(record.fields.Instructions),
+      createdBy: asText(record.fields["Created By"]),
+    })).filter((schedule) => schedule.animal),
     pendingReview: mappedRecords.filter(
       (record) =>
         record.needsVeterinarianReview &&
