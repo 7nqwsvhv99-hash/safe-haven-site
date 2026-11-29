@@ -26,6 +26,7 @@ import {
   requirePortalRole,
   TABLES,
 } from "@/lib/portal";
+import { loadClinicDayMedicalNotes } from "@/lib/clinicday-medical-notes";
 
 const ANIMAL_INTAKES = "tblkcwdDABVsxtaJH";
 const ANIMAL_ACTIVITY = "tblPG9QksBJnCz6tq";
@@ -180,6 +181,10 @@ export default async function AnimalProfilePage({
       "Animal",
       "Date / Time",
       "Record Type",
+      "Clinical Event Type",
+      "Clinical Status",
+      "Clinic / Facility",
+      "Medical Documents",
       "Reason / Complaint",
       "Assessment / Diagnosis",
       "Treatment / Procedure",
@@ -301,6 +306,7 @@ export default async function AnimalProfilePage({
 
   const animal = animals.find((record) => record.id === animalId);
   if (!animal) notFound();
+  const clinicDayMedical = await loadClinicDayMedicalNotes([asText(animal.fields["Animal ID"])]);
 
   const animalById = new Map(animals.map((record) => [record.id, record]));
   const locationById = new Map(locations.map((record) => [record.id, asText(record.fields["Location Name"])]));
@@ -481,56 +487,6 @@ export default async function AnimalProfilePage({
     }
     revalidatePath(`/portal/staff/animals/${animalId}`);
     revalidatePath("/portal/medical");
-    revalidatePath("/portal/staff");
-    revalidatePath("/portal/staff/my-shift");
-  }
-
-  async function createMedicationSchedule(formData: FormData) {
-    "use server";
-    const current = await requirePortalRole("Staff");
-    if (!animal) return;
-    if (!current.isAdministrator && !current.roles.some((role) => ["Medical", "Shelter Manager", "Executive Director"].includes(role))) return;
-    const product = field(formData, "scheduleProduct");
-    const dose = field(formData, "scheduleDose");
-    const route = field(formData, "scheduleRoute");
-    const timing = field(formData, "scheduleTiming");
-    const scheduleType = field(formData, "scheduleType");
-    const intervalHours = optionalNumber(formData, "intervalHours");
-    const nextDoseRaw = field(formData, "nextDoseDue");
-    const instructions = field(formData, "scheduleInstructions");
-    if (!product || !dose || !route || !timing || !["Scheduled", "As Needed"].includes(scheduleType)) return;
-    if (scheduleType === "Scheduled" && (!intervalHours || intervalHours <= 0 || !nextDoseRaw)) return;
-    const nextDoseDue = nextDoseRaw ? chicagoLocalInputToIso(nextDoseRaw) : "";
-    const animalName = asText(animal.fields["Pet Name"]);
-    await airtableCreate(TABLES.medicationSchedules, {
-      "Schedule Name": `${animalName} · ${product}`,
-      Animal: [animalId],
-      "Medication / Product": product,
-      Dose: dose,
-      Route: route,
-      Timing: timing,
-      ...(intervalHours ? { "Interval Hours": intervalHours } : {}),
-      ...(nextDoseDue ? { "Next Dose Due": nextDoseDue } : {}),
-      "Schedule Type": scheduleType,
-      Status: "Active",
-      ...(instructions ? { Instructions: instructions } : {}),
-      "Created By": current.displayName,
-    }, true);
-    revalidatePath(`/portal/staff/animals/${animalId}`);
-    revalidatePath("/portal/staff");
-    revalidatePath("/portal/staff/my-shift");
-  }
-
-  async function updateMedicationScheduleStatus(formData: FormData) {
-    "use server";
-    const current = await requirePortalRole("Staff");
-    if (!current.isAdministrator && !current.roles.some((role) => ["Medical", "Shelter Manager", "Executive Director"].includes(role))) return;
-    const scheduleId = field(formData, "scheduleId");
-    const nextStatus = field(formData, "status");
-    if (!activeMedicationSchedules.concat(animalMedicationSchedules.filter((record) => asText(record.fields.Status) === "Inactive")).some((record) => record.id === scheduleId)) return;
-    if (!["Active", "Inactive"].includes(nextStatus)) return;
-    await airtableUpdate(TABLES.medicationSchedules, scheduleId, { Status: nextStatus }, true);
-    revalidatePath(`/portal/staff/animals/${animalId}`);
     revalidatePath("/portal/staff");
     revalidatePath("/portal/staff/my-shift");
   }
@@ -788,7 +744,6 @@ export default async function AnimalProfilePage({
                 const isDue = due && new Date(due).getTime() <= Date.now();
                 return <article key={schedule.id} className={`rounded-xl border p-4 ${isDue ? "border-orange-300 bg-orange-50" : "bg-white"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-2"><div><strong>{asText(schedule.fields["Medication / Product"])}</strong><p className="mt-1 text-sm text-muted-foreground">{asText(schedule.fields.Dose)} · {asText(schedule.fields.Route)} · {asText(schedule.fields.Timing)}</p>{asText(schedule.fields.Instructions) && <p className="mt-2 text-sm">{asText(schedule.fields.Instructions)}</p>}</div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${isDue ? "bg-orange-200 text-orange-950" : "bg-slate-100"}`}>{asText(schedule.fields["Schedule Type"]) === "As Needed" ? "As needed" : isDue ? "Dose due" : due ? `Next due ${formatDate(due, true)}` : "Scheduled"}</span></div>
-                  {canManageMedicationSchedules && <form action={updateMedicationScheduleStatus} className="mt-3"><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Inactive" /><button className="text-xs font-semibold text-primary hover:underline">Deactivate schedule</button></form>}
                 </article>;
               })}
             </div>}
@@ -798,24 +753,8 @@ export default async function AnimalProfilePage({
               <label className="block text-sm font-medium">Administration notes, if needed<textarea name="medicationNotes" rows={2} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
               <button disabled={!activeMedicationSchedules.length} className="rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-sm enabled:hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">Save Medication Record</button>
             </form>
-            {canManageMedicationSchedules && <details className="mb-5 rounded-xl border bg-white p-4">
-              <summary className="cursor-pointer font-semibold">Add medication schedule</summary>
-              <p className="mt-2 text-sm text-muted-foreground">A veterinarian or authorized manager sets the medication, prescribed dose, route, and timing. Enter the exact product and strength in Instructions when the category alone is not specific enough. Animal care staff can record the administration but cannot change the prescription. Scheduled doses create an in-portal reminder for staff assigned to an active shift when due; as-needed schedules do not create a timed reminder.</p>
-              <form action={createMedicationSchedule} className="mt-4 space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <label className="text-sm font-medium">Medication / product<select name="scheduleProduct" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select medication category</option>{["Deworming / parasite treatment", "Coccidia treatment", "Ear medication", "Anxiety / behavior medication", "Allergy treatment", "Pain management", "Other veterinarian-prescribed medication"].map((option) => <option key={option}>{option}</option>)}</select></label>
-                  <label className="text-sm font-medium">Dose<input name="scheduleDose" required placeholder="e.g. 5 mg" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-                  <label className="text-sm font-medium">Route<select name="scheduleRoute" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select route</option>{["Oral", "Topical", "Otic (ear)", "Ophthalmic (eye)", "Transdermal", "Subcutaneous (SQ)", "Intramuscular (IM)", "Intravenous (IV)", "Other, per veterinarian instructions"].map((option) => <option key={option}>{option}</option>)}</select></label>
-                  <label className="text-sm font-medium">Timing<input name="scheduleTiming" required placeholder="e.g. Every 12 hours" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-                  <label className="text-sm font-medium">Schedule type<select name="scheduleType" defaultValue="Scheduled" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Scheduled</option><option>As Needed</option></select></label>
-                  <label className="text-sm font-medium">Repeat interval in hours<input name="intervalHours" type="number" min="1" step="1" className="mt-2 w-full rounded-xl border px-3 py-2.5" /><span className="mt-1 block text-xs text-muted-foreground">Required for timed schedules. Leave blank for as-needed medication.</span></label>
-                  <label className="text-sm font-medium md:col-span-2">Next dose due<input name="nextDoseDue" type="datetime-local" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-                </div>
-                <label className="block text-sm font-medium">Instructions<textarea name="scheduleInstructions" rows={2} className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
-                <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Save Medication Schedule</button>
-              </form>
-            </details>}
-            {animalMedicationSchedules.some((schedule) => asText(schedule.fields.Status) === "Inactive") && <details className="mb-5 rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Inactive schedules ({animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").length})</summary><div className="mt-3 space-y-2">{animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{asText(schedule.fields["Medication / Product"])} · {asText(schedule.fields.Dose)} · Inactive</span>{canManageMedicationSchedules && <form action={updateMedicationScheduleStatus}><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Active" /><button className="font-semibold text-primary hover:underline">Reactivate</button></form>}</div>)}</div></details>}
+            {canManageMedicationSchedules && <Link href={`/portal/medical?animalId=${animalId}#medication-schedules`} className="mb-5 inline-flex font-semibold text-primary hover:underline">Manage medication schedules in the Medical Portal</Link>}
+            {animalMedicationSchedules.some((schedule) => asText(schedule.fields.Status) === "Inactive") && <details className="mb-5 rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Inactive schedules ({animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").length})</summary><div className="mt-3 space-y-2">{animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").map((schedule) => <div key={schedule.id} className="text-sm">{asText(schedule.fields["Medication / Product"])} · {asText(schedule.fields.Dose)} · Inactive</div>)}</div></details>}
             <div className="space-y-3">
               {medicationEntries.length ? medicationEntries.slice(0, 30).map((record) => (
                 <article key={record.id} className="rounded-xl border p-4 text-sm">
@@ -909,11 +848,27 @@ export default async function AnimalProfilePage({
           <div className="space-y-3">
             {relatedMedical.length ? relatedMedical.map((record)=>(
               <article key={record.id} className="rounded-2xl bg-slate-50 p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{asText(record.fields["Record Type"]) || "Medical entry"}</p><p className="text-xs text-muted-foreground">{formatDate(record.fields["Date / Time"], true)}</p></div>{Boolean(record.fields["Needs Veterinarian Review"])&&<StatusPill>{asText(record.fields["Veterinary Review Status"])||"Needs Review"}</StatusPill>}</div>
-                <div className="mt-3 space-y-1 text-sm">{asText(record.fields["Reason / Complaint"])&&<p><strong>Concern:</strong> {asText(record.fields["Reason / Complaint"])}</p>}{asText(record.fields["Assessment / Diagnosis"])&&<p><strong>Assessment:</strong> {asText(record.fields["Assessment / Diagnosis"])}</p>}{asText(record.fields["Treatment / Procedure"])&&<p><strong>Treatment:</strong> {asText(record.fields["Treatment / Procedure"])}</p>}{asText(record.fields["Medication / Product"])&&<p><strong>Medication:</strong> {asText(record.fields["Medication / Product"])}</p>}{asText(record.fields.Notes)&&<p><strong>Notes:</strong> {asText(record.fields.Notes)}</p>}</div>
+                <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{asText(record.fields["Clinical Event Type"]) || asText(record.fields["Record Type"]) || "Medical entry"}</p><p className="text-xs text-muted-foreground">{formatDate(record.fields["Date / Time"], true)}{asText(record.fields["Clinic / Facility"]) ? ` · ${asText(record.fields["Clinic / Facility"])}` : ""}</p></div><div className="flex flex-wrap gap-2">{asText(record.fields["Clinical Status"])&&<StatusPill>{asText(record.fields["Clinical Status"])}</StatusPill>}{Boolean(record.fields["Needs Veterinarian Review"])&&<StatusPill>{asText(record.fields["Veterinary Review Status"])||"Needs Review"}</StatusPill>}</div></div>
+                <div className="mt-3 space-y-1 text-sm">{asText(record.fields["Reason / Complaint"])&&<p><strong>Concern:</strong> {asText(record.fields["Reason / Complaint"])}</p>}{asText(record.fields["Assessment / Diagnosis"])&&<p><strong>Assessment:</strong> {asText(record.fields["Assessment / Diagnosis"])}</p>}{asText(record.fields["Treatment / Procedure"])&&<p><strong>Treatment:</strong> {asText(record.fields["Treatment / Procedure"])}</p>}{asText(record.fields["Medication / Product"])&&<p><strong>Medication:</strong> {asText(record.fields["Medication / Product"])}</p>}{asText(record.fields.Notes)&&<p><strong>Notes:</strong> {asText(record.fields.Notes)}</p>}{asText(record.fields["Follow-Up Date"])&&<p><strong>Follow-up:</strong> {formatDate(record.fields["Follow-Up Date"])}</p>}{attachments(record.fields["Medical Documents"]).map((file) => <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-2 block font-semibold text-primary hover:underline">{file.filename}</a>)}</div>
               </article>
             )):<Empty>No medical records are linked to this animal yet.</Empty>}
           </div>
+          {clinicDayMedical.notes.length > 0 && <div className="mt-6 border-t pt-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">ClinicDay notes</h3>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-muted-foreground">Read-only · linked by Animal ID</span>
+            </div>
+            <div className="space-y-3">
+              {clinicDayMedical.notes.map((note) => <article key={`${note.animalId}-${note.caseNumber}`} className="rounded-2xl bg-slate-50 p-5">
+                <p className="mb-3 text-xs font-medium text-muted-foreground">Clinic case {note.caseNumber || "record"}{note.clinicDate ? ` · ${formatDate(note.clinicDate)}` : ""}</p>
+                {note.staffNotes && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Clinic medical-team notes:</strong> {note.staffNotes}</p>}
+                {note.followUpNotes && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Safe Haven follow-up notes:</strong> {note.followUpNotes}</p>}
+                {note.surgeryOutcome && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Surgery outcome:</strong> {note.surgeryOutcome}</p>}
+                {note.surgeryNotes && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Surgery notes:</strong> {note.surgeryNotes}</p>}
+              </article>)}
+            </div>
+          </div>}
+          {!clinicDayMedical.available && <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">ClinicDay notes are temporarily unavailable. The Safe Haven medical records above are still available.</p>}
         </section>
 
         <section id="timeline" className="mb-8 scroll-mt-48 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
