@@ -19,6 +19,7 @@ export default function OwnerSurrenderRequestPage() {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [sex, setSex] = useState("Unknown");
+  const [altered, setAltered] = useState("Unknown");
   const [microchipKnown, setMicrochipKnown] = useState("Unknown");
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -71,10 +72,19 @@ export default function OwnerSurrenderRequestPage() {
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="Animal's name *"><Input name="animalName" required /></Field>
           <Field label="Species *"><select name="species" className={selectClass} required defaultValue=""><option value="" disabled>Select one</option><option>Cat</option><option>Dog</option><option>Other</option></select></Field>
-          <Field label="Sex"><select name="sex" className={selectClass} value={sex} onChange={(event) => setSex(event.target.value)}><option>Female</option><option>Male</option><option>Unknown</option></select></Field>
+          <Field label="Sex"><select name="sex" className={selectClass} value={sex} onChange={(event) => { setSex(event.target.value); setAltered("Unknown"); }}><option>Female</option><option>Male</option><option>Unknown</option></select></Field>
           <Field label="Approximate age"><Input name="approximateAge" placeholder="For example, 4 years or 6 months" /></Field>
           <Field label="Breed or mix"><Input name="breed" /></Field>
-          <Field label={sex === "Female" ? "Spayed?" : sex === "Male" ? "Neutered?" : "Spayed or neutered?"}><select name="altered" className={selectClass} defaultValue="Unknown"><option value="Unknown">Unknown</option>{sex === "Female" && <><option value="Altered">Spayed</option><option value="Not Altered">Not spayed</option></>}{sex === "Male" && <><option value="Altered">Neutered</option><option value="Not Altered">Not neutered</option></>}{sex === "Unknown" && <><option value="Altered">Spayed or neutered</option><option value="Not Altered">Not spayed or neutered</option></>}</select></Field>
+          <Field label={sex === "Female" ? "Spayed?" : sex === "Male" ? "Neutered?" : "Spayed or neutered?"}>
+            {sex === "Unknown" ? (
+              <><input type="hidden" name="altered" value="Unknown" /><p className="rounded-xl bg-slate-100 px-4 py-3 text-sm text-muted-foreground">Sex is unknown, so spay or neuter status is recorded as unknown.</p></>
+            ) : (
+              <select name="altered" className={selectClass} value={altered} onChange={(event) => setAltered(event.target.value)}>
+                <option value="Unknown">Unknown</option>
+                {sex === "Female" ? <><option value="Altered">Spayed</option><option value="Not Altered">Not spayed</option></> : <><option value="Altered">Neutered</option><option value="Not Altered">Not neutered</option></>}
+              </select>
+            )}
+          </Field>
           <Field label="Does the animal have a microchip?"><select name="microchipKnown" className={selectClass} value={microchipKnown} onChange={(event) => setMicrochipKnown(event.target.value)}><option>Yes</option><option>No</option><option>Unknown</option></select></Field>
           {microchipKnown === "Yes" && <><Field label="Microchip number"><Input name="microchipNumber" /></Field><Field label="Microchip manufacturer"><Input name="microchipManufacturer" /></Field></>}
           <Field label="Current veterinarian or clinic"><Input name="veterinarian" /></Field>
