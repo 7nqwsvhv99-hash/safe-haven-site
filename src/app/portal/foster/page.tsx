@@ -33,17 +33,17 @@ export default async function FosterPortalPage() {
   const data = await getFosterPortalData(context.email);
   const resourceGroups = {
     supplies: data.resources.filter((resource) => /supply|food|litter/i.test(`${resource.category} ${resource.title}`)),
-    medical: data.resources.filter((resource) => /medical|health|vet|after.hour/i.test(`${resource.category} ${resource.title}`)),
+    medical: data.resources.filter((resource) => /medical|health|vet/i.test(`${resource.category} ${resource.title}`) && !/after.hour/i.test(`${resource.category} ${resource.title}`)),
+    afterHours: data.resources.filter((resource) => /after.hour/i.test(`${resource.category} ${resource.title}`)),
     adoption: data.resources.filter((resource) => /adoption/i.test(`${resource.category} ${resource.title}`)),
   };
   const categorizedResourceIds = new Set(Object.values(resourceGroups).flat().map((resource) => resource.id));
-  const otherResources = data.resources.filter((resource) => !categorizedResourceIds.has(resource.id));
+  const guidanceResources = data.resources.filter((resource) => !categorizedResourceIds.has(resource.id));
 
   function renderResources(resources: typeof data.resources) {
     return resources.length ? resources.map((resource) => (
       <div key={resource.id} className="rounded-2xl bg-slate-50 p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-primary">{resource.category}</p>
-        <h3 className="mt-1 font-semibold">{resource.title}</h3>
+        <h3 className="font-semibold">{/after.hour/i.test(resource.title) ? "After-Hours" : /veterinary care|medical/i.test(resource.title) ? "Medical" : resource.title}</h3>
         <p className="mt-2 text-sm text-muted-foreground">{resource.description}</p>
         {resource.linkUrl && <a href={resource.linkUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">{resource.linkLabel || "Open resource"}</a>}
       </div>
@@ -181,16 +181,6 @@ export default async function FosterPortalPage() {
                   ))}
                 </div>
               </section>
-            )}
-            {!data.foster && (
-              <div className="rounded-3xl border border-primary/15 bg-primary/5 p-6">
-                <p className="font-semibold">
-                  You can access the Foster Portal, but this account is not linked to an approved foster application.
-                </p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  You can still view foster resources and support information. Personalized foster placement details will appear only when this sign-in email matches an approved foster application.
-                </p>
-              </div>
             )}
               <section className="rounded-3xl border bg-white p-7 shadow-sm">
                 <div className="mb-5 flex items-center gap-3">
@@ -489,21 +479,44 @@ export default async function FosterPortalPage() {
               </section>
 
               <section className="rounded-3xl border bg-white p-7 shadow-sm">
-                <div className="mb-5 flex items-center gap-3"><Megaphone className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Foster Resources</h2></div>
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                  <section className="rounded-2xl border p-5"><h3 className="text-lg font-bold">Supplies</h3><p className="mt-2 text-sm text-muted-foreground">Request refills or replacement supplies through a foster update so the team can coordinate support.</p><div className="mt-4 space-y-3">{renderResources(resourceGroups.supplies)}</div></section>
-                  <section className="rounded-2xl border p-5"><div className="flex items-center gap-2"><Stethoscope className="h-5 w-5 text-primary" /><h3 className="text-lg font-bold">Medical Care &amp; After-Hours</h3></div><p className="mt-2 text-sm text-muted-foreground">For an urgent concern, use the after-hours contact information provided with your placement and follow the direction you receive. Safe Haven coordinates and covers veterinary care. Contact the team before arranging non-emergency care. If an animal appears to need immediate emergency treatment, do not wait for a portal reply; follow the emergency instructions provided by Safe Haven.</p><div className="mt-4 space-y-3">{renderResources(resourceGroups.medical)}</div></section>
-                  <section className="rounded-2xl border p-5"><h3 className="text-lg font-bold">Care Guidance</h3><p className="mt-2 text-sm text-muted-foreground">Explore a topic before or during a placement. These are general starting points; follow animal-specific instructions from Safe Haven and its veterinarian.</p><div className="mt-4 space-y-3">
-                    <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Bottle babies and orphaned kittens</summary><p className="mt-3 text-sm text-muted-foreground">Very young kittens may need warmth, frequent feeding, help eliminating, and close weight monitoring. Ask Safe Haven for hands-on training and an individual feeding plan before taking a bottle baby. Use only the formula and feeding plan provided; do not substitute cow&apos;s milk.</p><a href="https://www.kittenlady.org/01w" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Kitten Lady: newborn kitten care</a></details>
-                    <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Pregnant cats and mother cats with kittens</summary><p className="mt-3 text-sm text-muted-foreground">Prepare a quiet, warm room with a private nesting area, food, water, and litter nearby. Give the mother and kittens privacy while checking them as directed. Contact Safe Haven promptly if the mother seems unwell, stops caring for the kittens, or you are concerned about labor or a kitten.</p><a href="https://bestfriends.org/pet-care-resources/fostering-moms-and-kittens" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Best Friends: fostering moms and kittens</a></details>
-                    <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Kittens growing, weaning, and socializing</summary><p className="mt-3 text-sm text-muted-foreground">Keep kittens in a safe, easy-to-clean space and offer gentle, positive experiences with people, play, litter, and age-appropriate food. Let kittens set the pace for handling. Ask Safe Haven about age-specific feeding, weaning, vaccines, and when to introduce them to other animals.</p><a href="https://www.aspca.org/news/dont-fall-fake-mews-get-fun-facts-about-fostering-kittens" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">ASPCA: kitten fostering basics</a></details>
-                    <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Shy or fearful cats</summary><p className="mt-3 text-sm text-muted-foreground">Start with a quiet room, predictable routine, and a covered hiding place. Sit calmly nearby and let the cat choose when to approach. Use food or play to build positive associations; don&apos;t pull a cat from hiding or force contact. Ask Safe Haven for a behavior plan if fear persists or worsens.</p><a href="https://bestfriends.org/network/resources-tools/enrichment-shelter-cats" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Best Friends: enrichment for shy cats</a></details>
-                    <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Senior cats</summary><p className="mt-3 text-sm text-muted-foreground">Make food, water, bedding, and a low-entry litter box easy to reach. Provide warm, comfortable resting places. Share changes in appetite, drinking, litter habits, comfort, or mobility with Safe Haven rather than changing food or medication on your own.</p><a href="https://icatcare.org/resources/cat-carer-guide-changes-to-the-home-environment.pdf" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">International Cat Care: home adjustments for mobility</a></details>
-                    <details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Cats recovering from surgery or illness</summary><p className="mt-3 text-sm text-muted-foreground">Follow the written discharge instructions for activity, medication, feeding, and follow-up. Contact Safe Haven if you notice a change or are unsure whether recovery is on track. Do not give extra medication or alter activity limits without approval.</p><a href="https://bestfriends.org/pet-care-resources/cat-foster-care-manual" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Best Friends: cat foster care manual</a></details>
-                  </div></section>
-                  <section className="rounded-2xl border p-5"><h3 className="text-lg font-bold">Adoption Support</h3><p className="mt-2 text-sm text-muted-foreground">Share personality, routines, and clear photos in your foster updates. Safe Haven coordinates adoption inquiries and next steps.</p><div className="mt-4 space-y-3">{renderResources(resourceGroups.adoption)}</div></section>
+                <div className="mb-6 flex items-center gap-3"><Megaphone className="h-6 w-6 text-primary" /><h2 className="text-2xl font-bold">Foster Resources</h2></div>
+                <section className="border-b pb-6">
+                  <h3 className="text-lg font-bold">Supplies</h3>
+                  <p className="mt-2 text-sm text-muted-foreground">Request refills or replacement supplies through a foster update so the team can coordinate support.</p>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{renderResources(resourceGroups.supplies)}</div>
+                </section>
+                <div className="grid gap-8 border-b py-6 lg:grid-cols-2">
+                  <section>
+                    <div className="flex items-center gap-2"><Stethoscope className="h-5 w-5 text-primary" /><h3 className="text-lg font-bold">Medical</h3></div>
+                    <p className="mt-2 text-sm text-muted-foreground">Safe Haven coordinates and covers veterinary care. Contact the team before arranging non-emergency care or paying an expense; keep receipts for approved purchases.</p>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">{renderResources(resourceGroups.medical)}</div>
+                  </section>
+                  <section>
+                    <div className="flex items-center gap-2"><Phone className="h-5 w-5 text-primary" /><h3 className="text-lg font-bold">After-Hours</h3></div>
+                    <p className="mt-2 text-sm text-muted-foreground">Use the after-hours contact supplied with your placement for questions, reassurance, or help deciding what to do. If an animal may need immediate emergency treatment, follow Safe Haven&apos;s emergency instructions without waiting for a portal reply. For non-emergency care, contact the team first.</p>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">{renderResources(resourceGroups.afterHours)}</div>
+                  </section>
                 </div>
-                {otherResources.length > 0 && <div className="mt-6 border-t pt-5"><h3 className="font-bold">Other foster resources</h3><div className="mt-3 grid gap-3 md:grid-cols-2">{renderResources(otherResources)}</div></div>}
+                <div className="grid gap-8 pt-6 lg:grid-cols-2">
+                  <section>
+                    <h3 className="text-lg font-bold">Care Guidance</h3>
+                    <p className="mt-2 text-sm text-muted-foreground">Explore a topic before or during a placement. These are general starting points; follow animal-specific instructions from Safe Haven and its veterinarian.</p>
+                    <div className="mt-4 space-y-3">
+                      <details name="foster-care-tip" className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Bottle babies and orphaned kittens</summary><p className="mt-3 text-sm text-muted-foreground">Bottle babies need a reliable heat source, frequent age-appropriate feeds, help eliminating, and close weight monitoring. Ask Safe Haven for hands-on training and an individual feeding plan before accepting a bottle baby. Use the exact kitten milk replacer (KMR) and mixing instructions provided, never cow&apos;s milk. Warm a chilled kitten before feeding and feed belly-down, never on its back. Keep a written log of feeds, urine/stool, and daily weight; contact Safe Haven promptly if a kitten is cold, weak, will not eat, has trouble breathing, or is not gaining as expected.</p><div className="mt-3 flex flex-wrap gap-x-5 gap-y-2"><a href="https://www.amazon.com/s?k=kitten+milk+replacer+KMR" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary hover:underline">KMR on Amazon</a><a href="https://bestfriends.org/pet-care-resources/kitten-fostering" target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary hover:underline">Best Friends: kitten fostering</a></div></details>
+                      <details name="foster-care-tip" className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Pregnant cats and mother cats with kittens</summary><p className="mt-3 text-sm text-muted-foreground">Prepare a quiet, warm room with a private nesting area, food, water, and litter nearby. Give the mother and kittens privacy while checking them as directed. Contact Safe Haven promptly if the mother seems unwell, stops caring for the kittens, or you are concerned about labor or a kitten.</p><a href="https://bestfriends.org/pet-care-resources/fostering-moms-and-kittens" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Best Friends: fostering moms and kittens</a></details>
+                      <details name="foster-care-tip" className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Kittens growing, weaning, and socializing</summary><p className="mt-3 text-sm text-muted-foreground">Keep kittens in a safe, easy-to-clean space and offer gentle, positive experiences with people, play, litter, and age-appropriate food. Let kittens set the pace for handling. Ask Safe Haven about age-specific feeding, weaning, vaccines, and when to introduce them to other animals.</p><a href="https://www.aspca.org/news/dont-fall-fake-mews-get-fun-facts-about-fostering-kittens" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">ASPCA: kitten fostering basics</a></details>
+                      <details name="foster-care-tip" className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Shy or fearful cats</summary><p className="mt-3 text-sm text-muted-foreground">Start with a quiet room, predictable routine, and a covered hiding place. Sit calmly nearby and let the cat choose when to approach. Use food or play to build positive associations; don&apos;t pull a cat from hiding or force contact. Ask Safe Haven for a behavior plan if fear persists or worsens.</p><a href="https://bestfriends.org/network/resources-tools/enrichment-shelter-cats" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Best Friends: enrichment for shy cats</a></details>
+                      <details name="foster-care-tip" className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Senior cats</summary><p className="mt-3 text-sm text-muted-foreground">Make food, water, bedding, and a low-entry litter box easy to reach. Provide warm, comfortable resting places. Share changes in appetite, drinking, litter habits, comfort, or mobility with Safe Haven rather than changing food or medication on your own.</p><a href="https://icatcare.org/resources/cat-carer-guide-changes-to-the-home-environment.pdf" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">International Cat Care: home adjustments for mobility</a></details>
+                      <details name="foster-care-tip" className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Cats recovering from surgery or illness</summary><p className="mt-3 text-sm text-muted-foreground">Follow the written discharge instructions for activity, medication, feeding, and follow-up. Contact Safe Haven if you notice a change or are unsure whether recovery is on track. Do not give extra medication or alter activity limits without approval.</p><a href="https://bestfriends.org/pet-care-resources/cat-foster-care-manual" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Best Friends: cat foster care manual</a></details>
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">{renderResources(guidanceResources)}</div>
+                  </section>
+                  <section>
+                    <h3 className="text-lg font-bold">Adoption Support</h3>
+                    <p className="mt-2 text-sm text-muted-foreground">Share personality, routines, and clear photos in your foster updates. Safe Haven coordinates adoption inquiries and next steps.</p>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">{renderResources(resourceGroups.adoption)}</div>
+                  </section>
+                </div>
               </section>
             </div>
         </div>
