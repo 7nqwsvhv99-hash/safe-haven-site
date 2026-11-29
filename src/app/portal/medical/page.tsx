@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { Activity, AlertCircle, ArrowLeft, ClipboardPlus, Pill, Stethoscope } from "lucide-react";
+import { Activity, AlertCircle, ArrowLeft, ClipboardPlus, Pill, Stethoscope, TriangleAlert } from "lucide-react";
 import {
   airtableCreate,
   airtableUpdate,
@@ -94,7 +94,7 @@ export default async function MedicalPortalPage({
       ...(followUpDate ? { "Follow-Up Date": followUpDate } : {}),
       "Needs Veterinarian Review": needsReview,
       ...(needsReview ? { "Veterinary Review Status": "Pending Review" } : {}),
-      "Entered By Role": current.canStaff ? "Shelter Staff" : "Veterinarian",
+      "Entered By Role": current.roles.includes("Medical") ? "Veterinarian / Veterinary Technician" : current.roles.includes("Shelter Manager") ? "Shelter Manager" : "Executive Director",
     });
 
     revalidatePath("/portal/medical");
@@ -137,7 +137,7 @@ export default async function MedicalPortalPage({
             {reviewOnly && <Link href="/portal/medical" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Open full Medical Portal</Link>}
           </div>
 
-          <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <section className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <div className="rounded-2xl border bg-white p-5 shadow-sm">
               <Activity className="mb-3 h-5 w-5 text-primary" />
               <p className="text-3xl font-bold">{activeAnimals.length}</p>
@@ -148,11 +148,9 @@ export default async function MedicalPortalPage({
               <p className="text-3xl font-bold">{data.pendingReview.length}</p>
               <p className="mt-1 text-sm text-muted-foreground">Awaiting medical review</p>
             </div>
-            <div className="rounded-2xl border bg-white p-5 shadow-sm">
-              <Stethoscope className="mb-3 h-5 w-5 text-primary" />
-              <p className="text-3xl font-bold">{data.records.length}</p>
-              <p className="mt-1 text-sm text-muted-foreground">Medical history entries</p>
-            </div>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><Activity className="mb-3 h-5 w-5 text-primary" /><p className="text-3xl font-bold">{data.careAlertCounts.monitor}</p><p className="mt-1 text-sm text-muted-foreground">Monitoring</p></Link>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-orange-300"><TriangleAlert className="mb-3 h-5 w-5 text-orange-600" /><p className="text-3xl font-bold">{data.careAlertCounts.needsAttention}</p><p className="mt-1 text-sm text-muted-foreground">Needs attention</p></Link>
+            <Link href="/portal/staff/care-alerts" className="rounded-2xl border bg-white p-5 shadow-sm hover:border-red-300"><AlertCircle className="mb-3 h-5 w-5 text-red-600" /><p className="text-3xl font-bold">{data.careAlertCounts.urgent}</p><p className="mt-1 text-sm text-muted-foreground">Urgent</p></Link>
           </section>
 
           <div className={reviewOnly ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 gap-6 xl:grid-cols-[0.85fr_1.15fr]"}>
@@ -162,7 +160,7 @@ export default async function MedicalPortalPage({
                   <ClipboardPlus className="h-6 w-6 text-primary" />
                   <h2 className="text-2xl font-bold">Record Care</h2>
                 </div>
-                <form action={addMedicalEntry} className="space-y-4">
+                {(context.roles.includes("Medical") || context.isAdministrator) ? (<form action={addMedicalEntry} className="space-y-4">
                   <label className="block text-sm font-medium">
                     Animal
                     <select name="animalId" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">
@@ -191,7 +189,7 @@ export default async function MedicalPortalPage({
                     <span><strong>Needs veterinarian review</strong><span className="mt-1 block text-muted-foreground">Add this entry to the focused queue for the veterinarian&apos;s weekly visit.</span></span>
                   </label>
                   <button type="submit" className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Save Medical Entry</button>
-                </form>
+                </form>) : <p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">Read-only medical history access. Medical record entry is reserved for the veterinarian and veterinary technician.</p>}
               </section>
             </div>}
 
@@ -206,12 +204,12 @@ export default async function MedicalPortalPage({
                     {data.pendingReview.map((record) => (
                       <div key={record.id}>
                         <MedicalRecordCard record={record} />
-                        <form action={updateReviewStatus} className="mt-2 flex flex-wrap gap-2 pl-2">
+                        {(context.roles.includes("Medical") || context.isAdministrator) && <form action={updateReviewStatus} className="mt-2 flex flex-wrap gap-2 pl-2">
                           <input type="hidden" name="recordId" value={record.id} />
                           {(["Reviewed", "Follow-Up Needed", "Resolved"] as const).map((status) => (
                             <button key={status} name="status" value={status} className="rounded-full border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">{status}</button>
                           ))}
-                        </form>
+                        </form>}
                       </div>
                     ))}
                   </div>

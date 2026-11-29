@@ -12,7 +12,7 @@ import {
   PortalRole,
 } from "@/lib/portal";
 
-const portalRoles: PortalRole[] = ["Volunteer", "Foster", "Clinic Team", "Staff", "Medical", "Volunteer Coordinator", "Shelter Manager", "Executive Director", "Board", "Administrator"];
+const portalRoles: PortalRole[] = ["Volunteer", "Foster", "Clinic Team", "Staff", "Medical", "Volunteer Coordinator", "Board", "Administrator"];
 
 export default async function PortalAccessPage() {
   await requireAdministratorOrBoard();
@@ -24,6 +24,7 @@ export default async function PortalAccessPage() {
 
     const email = String(formData.get("email") || "").trim().toLowerCase();
     const displayName = String(formData.get("displayName") || "").trim();
+    const shelterPosition = String(formData.get("shelterPosition") || "").trim();
     const roles = portalRoles.filter((role) => formData.get(role) === "on");
 
     if (!email || roles.length === 0) return;
@@ -31,6 +32,7 @@ export default async function PortalAccessPage() {
     await airtableCreate(TABLES.portalAccess, {
       Email: email,
       "Display Name": displayName,
+      "Shelter Position": shelterPosition || null,
       Roles: roles,
       Active: true,
     }, true);
@@ -53,11 +55,13 @@ export default async function PortalAccessPage() {
     const recordId = String(formData.get("recordId") || "");
     const roles = portalRoles.filter((role) => formData.get(role) === "on");
     const active = formData.get("active") === "on";
+    const shelterPosition = String(formData.get("shelterPosition") || "").trim();
     if (!recordId || roles.length === 0) return;
 
     const updated = await airtableUpdate(TABLES.portalAccess, recordId, {
       Roles: roles,
       Active: active,
+      "Shelter Position": shelterPosition || null,
     }, true);
 
     if (active && roles.includes("Board")) {
@@ -105,6 +109,11 @@ export default async function PortalAccessPage() {
                   Sign-in email
                   <input required type="email" name="email" className="mt-2 w-full rounded-xl border px-3 py-2" />
                 </label>
+                <label className="block text-sm font-medium">
+                  Shelter position
+                  <input name="shelterPosition" placeholder="Shelter Manager, Animal Welfare Manager, or Executive Director" className="mt-2 w-full rounded-xl border px-3 py-2" />
+                  <span className="mt-1 block text-xs text-muted-foreground">Use the exact position name. Shelter Manager and Animal Welfare Manager receive Monitor, Needs Attention, and Urgent alerts. Executive Director receives Urgent alerts.</span>
+                </label>
                 <fieldset>
                   <legend className="text-sm font-medium">Roles</legend>
                   <div className="mt-2 grid grid-cols-2 gap-2">
@@ -136,6 +145,7 @@ export default async function PortalAccessPage() {
                         <input type="checkbox" name="active" defaultChecked={record.active} /> Active
                       </label>
                     </div>
+                    <label className="mt-4 block text-sm font-medium">Shelter position<input name="shelterPosition" defaultValue={record.shelterPosition} placeholder="Shelter Manager, Animal Welfare Manager, or Executive Director" className="mt-2 w-full rounded-xl border bg-white px-3 py-2" /><span className="mt-1 block text-xs text-muted-foreground">Use the exact position name. Shelter Manager and Animal Welfare Manager receive Monitor, Needs Attention, and Urgent alerts. Executive Director receives Urgent alerts.</span></label>
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       {portalRoles.map((role) => (
                         <label key={role} className="flex items-center gap-2 text-sm">

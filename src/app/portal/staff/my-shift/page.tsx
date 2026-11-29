@@ -3,6 +3,7 @@ import {staffUi} from "../staff-ui";
 import Link from "next/link";
 import {revalidatePath} from "next/cache";
 import {airtableList,airtableCreate,airtableUpdate,asText,requirePortalRole,getStaffPortalData,TABLES} from "@/lib/portal";
+import CareNotifications from "../care-notifications";
 export default async function MyShift(){
  const u=await requirePortalRole("Staff");
  async function clockIn(){"use server";const user=await requirePortalRole("Staff","write");const entries=await airtableList(TABLES.timeEntries,["Staff Email","Status"]);if(entries.some(x=>asText(x.fields["Staff Email"]).toLowerCase()===user.email.toLowerCase()&&asText(x.fields.Status)==="Open"))throw Error("You are already clocked in.");await airtableCreate(TABLES.timeEntries,{"Entry":user.email+" · "+new Date().toISOString(),"Staff Email":user.email,"Clock In":new Date().toISOString(),"Status":"Open"},true);revalidatePath("/portal/staff/my-shift");}
@@ -28,6 +29,7 @@ export default async function MyShift(){
     {[{href:"/portal/staff/scheduling",label:"My Schedule"},{href:"/portal/staff/tasks",label:"Tasks & Handoffs"},{href:"/portal/staff/care",label:"Daily Animal Care"},{href:"/portal/staff/training",label:"Training Resources"}].map(item=><Link key={item.href} href={item.href} className={staffUi.shortcut}>{item.label}</Link>)}
    </nav>
    <div className="space-y-5">
+    <CareNotifications />
     <section className={staffUi.panel} aria-labelledby="shift-time-heading">
      <div className="flex flex-wrap items-start justify-between gap-3">
       <div><p className={staffUi.eyebrow}>START YOUR SHIFT</p><h2 id="shift-time-heading" className={staffUi.sectionTitle}>My Time Today</h2></div>

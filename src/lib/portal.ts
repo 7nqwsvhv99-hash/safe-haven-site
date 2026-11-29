@@ -6,11 +6,13 @@ import { getSafeHavenAirtableConfig } from "./airtable-config";
 import { currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 
-const TABLE_KEYS = ["portalAccess","announcements","publicAnnouncements","publicShelterHours","publicHoursExceptions","currentNeeds","volunteers","volunteerHours","volunteerShifts","volunteerOpportunityRequests","clinicMembers","clinicDates","clinicResponses","vetClinicPreferences","inventory","events","eventTicketOptions","eventReservations","eventVolunteerInvitations","volunteerApplications","fosterApplications","fosterPlacements","animals","medicalRecords","fosterResources","fosterUpdates","housingLocations","dailyCare","adoptionApplications","adoptions","documents","animalIntakes","surrenderRequests","inventoryTransactions","staffTasks","staffSchedule","recurringShifts","scheduleRequests","scheduleExceptions","coverageOffers","timeEntries","shiftChecklist","contactMessages","testimonials","newsletterSubscribers","donations","donors","people","contactLog","publishedTrainingMaterial"] as const;
+const TABLE_KEYS = ["portalAccess","announcements","publicAnnouncements","publicShelterHours","publicHoursExceptions","currentNeeds","volunteers","volunteerHours","volunteerShifts","volunteerOpportunityRequests","clinicMembers","clinicDates","clinicResponses","vetClinicPreferences","inventory","events","eventTicketOptions","eventReservations","eventVolunteerInvitations","volunteerApplications","fosterApplications","fosterPlacements","animals","medicalRecords","fosterResources","fosterUpdates","housingLocations","dailyCare","medicationSchedules","adoptionApplications","adoptions","documents","animalIntakes","surrenderRequests","inventoryTransactions","staffTasks","staffSchedule","recurringShifts","scheduleRequests","scheduleExceptions","coverageOffers","timeEntries","shiftChecklist","contactMessages","testimonials","newsletterSubscribers","donations","donors","people","contactLog","publishedTrainingMaterial"] as const;
 type TableKey = typeof TABLE_KEYS[number];
 const TABLES = new Proxy({} as Record<TableKey,string>, { get: (_target,key) => {
   if (typeof key !== "string" || !TABLE_KEYS.includes(key as TableKey)) return undefined;
-  const value = getSafeHavenAirtableConfig().tables[key];
+  const value = key === "medicationSchedules"
+    ? getSafeHavenAirtableConfig().tables[key] || "tblyJnFjMd30c4kgR"
+    : getSafeHavenAirtableConfig().tables[key];
   if (!value) throw new Error(`Airtable table configuration is missing for ${key}.`);
   return value;
 } });
@@ -105,6 +107,7 @@ export async function getPortalContext() {
     "Display Name",
     "Roles",
     "Active",
+    "Shelter Position",
   ]);
 
   const access = accessRecords.find((record) => {
@@ -142,6 +145,9 @@ export async function getPortalContext() {
   );
 
   const roleSet = new Set<PortalRole>(assignedRoles);
+  const shelterPosition = asText(access?.fields["Shelter Position"]).trim().toLowerCase();
+  if (["shelter manager", "animal welfare manager"].includes(shelterPosition)) roleSet.add("Shelter Manager");
+  if (shelterPosition === "executive director") roleSet.add("Executive Director");
   if (matchedVolunteer) roleSet.add("Volunteer");
   else roleSet.delete("Volunteer");
   if (matchedFoster) roleSet.add("Foster");
@@ -168,7 +174,7 @@ export async function getPortalContext() {
     canFoster: isAdministrator || isBoard || roles.includes("Foster"),
     canClinic: isAdministrator || isBoard || roles.includes("Clinic Team"),
     canStaff: isAdministrator || isBoard || roles.includes("Staff") || roles.includes("Shelter Manager") || roles.includes("Executive Director"),
-    canMedical: isAdministrator || isBoard || roles.includes("Staff") || roles.includes("Medical"),
+    canMedical: isAdministrator || roles.includes("Medical") || roles.includes("Shelter Manager") || roles.includes("Executive Director"),
     canOnboard: canManageOnboarding(roles),
     canViewOnboarding: isBoard || canManageOnboarding(roles),
     isBoard,
@@ -186,13 +192,13 @@ export async function requirePortalRole(
 
   const allowed =
     context.isAdministrator ||
-    (mode === "read" && context.isBoard) ||
+    (mode === "read" && context.isBoard && role !== "Medical") ||
     (role === "Volunteer" && context.roles.includes("Volunteer")) ||
     (role === "Foster" && context.roles.includes("Foster")) ||
     (role === "Clinic Team" && context.roles.includes("Clinic Team")) ||
-    (role === "Staff" && (context.roles.includes("Staff") || context.roles.includes("Shelter Manager") || context.roles.includes("Executive Director"))) ||
+    (role === "Staff" && (context.roles.includes("Staff") || context.roles.includes("Shelter Manager") || context.roles.includes("Executive Director") || (mode === "read" && context.roles.includes("Medical")))) ||
     (role === "Executive Director" && context.roles.includes("Executive Director")) ||
-    (role === "Medical" && (context.roles.includes("Staff") || context.roles.includes("Medical")));
+    (role === "Medical" && (context.roles.includes("Medical") || (mode === "read" && (context.roles.includes("Shelter Manager") || context.roles.includes("Executive Director")))));
   if (!allowed) redirect("/portal");
   return context;
 }
@@ -216,6 +222,7 @@ export async function getPortalAccessRecords() {
     "Roles",
     "Active",
     "Notes",
+    "Shelter Position",
   ]);
 
   return records
@@ -226,6 +233,7 @@ export async function getPortalAccessRecords() {
       roles: asStrings(record.fields.Roles) as PortalRole[],
       active: Boolean(record.fields.Active),
       notes: asText(record.fields.Notes),
+      shelterPosition: asText(record.fields["Shelter Position"]),
     }))
     .sort((a, b) => (a.displayName || a.email).localeCompare(b.displayName || b.email));
 }
@@ -1049,7 +1057,7 @@ export async function getStaffPortalData() {
 }
 
 export async function getMedicalPortalData() {
-  const [animals, records] = await Promise.all([
+  const [animals, records, careAlerts] = await Promise.all([
     airtableList(
       TABLES.animals,
       ["Animal ID", "Pet Name", "Species", "Adoption Status", "Medical Summary"],
@@ -1081,6 +1089,7 @@ export async function getMedicalPortalData() {
       ],
       { sort: [{ field: "Date / Time", direction: "desc" }] }
     ),
+    airtableList(TABLES.dailyCare, ["Alert Level", "Alert Status"]),
   ]);
 
   const animalById = new Map(
@@ -1132,6 +1141,11 @@ export async function getMedicalPortalData() {
         record.needsVeterinarianReview &&
         !["Reviewed", "Resolved"].includes(record.veterinaryReviewStatus)
     ),
+    careAlertCounts: {
+      monitor: careAlerts.filter((record) => asText(record.fields["Alert Level"]) === "Monitor" && asText(record.fields["Alert Status"]) !== "Resolved").length,
+      needsAttention: careAlerts.filter((record) => asText(record.fields["Alert Level"]) === "Needs Attention" && asText(record.fields["Alert Status"]) !== "Resolved").length,
+      urgent: careAlerts.filter((record) => asText(record.fields["Alert Level"]) === "Urgent" && asText(record.fields["Alert Status"]) !== "Resolved").length,
+    },
   };
 }
 

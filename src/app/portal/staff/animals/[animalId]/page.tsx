@@ -11,6 +11,7 @@ import {
   HeartHandshake,
   ImageIcon,
   PawPrint,
+  Pill,
   Stethoscope,
   UserRoundCheck,
   Weight,
@@ -65,6 +66,20 @@ function formatDate(value: unknown, includeTime = false) {
   }).format(date);
 }
 
+function chicagoLocalInputToIso(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return "";
+  const [, year, month, day, hour, minute] = match;
+  const wallClockUtc = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(wallClockUtc));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const chicagoAsUtc = Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day), Number(values.hour), Number(values.minute));
+  return new Date(wallClockUtc - (chicagoAsUtc - wallClockUtc)).toISOString();
+}
+
 function field(form: FormData, name: string) {
   return String(form.get(name) || "").trim();
 }
@@ -104,7 +119,7 @@ export default async function AnimalProfilePage({
   params: Promise<{ animalId: string }>;
   searchParams: Promise<{ saved?: string; uploaded?: string; created?: string }>;
 }) {
-  await requirePortalRole("Staff");
+  const portalUser = await requirePortalRole("Staff");
   const { animalId } = await params;
   const notice = await searchParams;
 
@@ -119,6 +134,7 @@ export default async function AnimalProfilePage({
     adoptions,
     documents,
     dailyCare,
+    medicationSchedules,
   ] = await Promise.all([
     airtableList(TABLES.animals, [
       "Animal ID",
@@ -262,7 +278,25 @@ export default async function AnimalProfilePage({
       "Notes / Observation",
       "Photo / Attachment",
       "Follow-Up Status",
+      "Medication / Product",
+      "Medication Dose",
+      "Medication Route",
+      "Medication Schedule",
+      "Alert Status",
+      "Routed Roles",
+      "Assigned Role",
+      "Assigned To",
+      "Acknowledged By",
+      "Acknowledged At",
+      "Resolved By",
+      "Resolved At",
+      "Resolution Notes",
+      "Alert History",
     ], { sort: [{ field: "Date / Time", direction: "desc" }] }),
+    airtableList(TABLES.medicationSchedules, [
+      "Animal", "Medication / Product", "Dose", "Route", "Timing", "Interval Hours",
+      "Next Dose Due", "Schedule Type", "Status", "Instructions", "Created By",
+    ], { sort: [{ field: "Next Dose Due", direction: "asc" }] }),
   ]);
 
   const animal = animals.find((record) => record.id === animalId);
@@ -289,7 +323,11 @@ export default async function AnimalProfilePage({
   const relatedAdoptions = adoptions.filter((record) => linked(record, "Animal", animalId));
   const relatedDocuments = documents.filter((record) => linked(record, "Animal", animalId));
   const relatedCare = dailyCare.filter((record) => linked(record, "Animal", animalId));
-  const observationEntries = relatedCare.filter((record) => asText(record.fields["Care Type"]) !== "Weight Check");
+  const observationEntries = relatedCare.filter((record) => !["Weight Check", "Medication Support"].includes(asText(record.fields["Care Type"])));
+  const medicationEntries = relatedCare.filter((record) => asText(record.fields["Care Type"]) === "Medication Support");
+  const animalMedicationSchedules = medicationSchedules.filter((record) => linked(record, "Animal", animalId));
+  const activeMedicationSchedules = animalMedicationSchedules.filter((record) => asText(record.fields.Status) === "Active");
+  const activeCareAlerts = relatedCare.filter((record) => ["Monitor", "Needs Attention", "Urgent"].includes(asText(record.fields["Alert Level"])) && asText(record.fields["Alert Status"]) !== "Resolved");
   const weightHistory = [
     ...relatedIntakes.flatMap((record) => {
       const weight = asNumber(record.fields["Weight at Intake (lb)"]);
@@ -407,13 +445,102 @@ export default async function AnimalProfilePage({
     revalidatePath("/portal/staff/animals");
   }
 
+  async function recordMedication(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Staff");
+    const product = field(formData, "medicationProduct");
+    const dose = field(formData, "medicationDose");
+    const route = field(formData, "medicationRoute");
+    const notes = field(formData, "medicationNotes");
+    const scheduleId = field(formData, "scheduleId");
+    if (!product || !dose || !route) return;
+    const schedule = scheduleId ? activeMedicationSchedules.find((record) => record.id === scheduleId) : undefined;
+    if (scheduleId && !schedule) return;
+    const animalRecord = (await airtableList(TABLES.animals, ["Pet Name", "Current Housing Location"])).find((record) => record.id === animalId);
+    if (!animalRecord) return;
+    const currentLocation = asStrings(animalRecord.fields["Current Housing Location"])[0] || "";
+    await airtableCreate(TABLES.dailyCare, {
+      Animal: [animalId],
+      "Date / Time": new Date().toISOString(),
+      "Care Type": "Medication Support",
+      ...(currentLocation ? { "Housing Location": [currentLocation] } : {}),
+      "Completed By": current.displayName,
+      "Medication / Product": product,
+      "Medication Dose": dose,
+      "Medication Route": route,
+      ...(schedule ? { "Medication Schedule": [schedule.id] } : {}),
+      ...(notes ? { "Notes / Observation": notes } : {}),
+      "Follow-Up Needed": false,
+    }, true);
+    const intervalHours = asNumber(schedule?.fields["Interval Hours"]);
+    if (schedule && intervalHours && intervalHours > 0 && asText(schedule.fields["Schedule Type"]) === "Scheduled") {
+      await airtableUpdate(TABLES.medicationSchedules, schedule.id, {
+        "Next Dose Due": new Date(Date.now() + intervalHours * 60 * 60 * 1000).toISOString(),
+      }, true);
+    }
+    revalidatePath(`/portal/staff/animals/${animalId}`);
+    revalidatePath("/portal/medical");
+    revalidatePath("/portal/staff");
+    revalidatePath("/portal/staff/my-shift");
+  }
+
+  async function createMedicationSchedule(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Staff");
+    if (!animal) return;
+    if (!current.isAdministrator && !current.roles.includes("Medical")) return;
+    const product = field(formData, "scheduleProduct");
+    const dose = field(formData, "scheduleDose");
+    const route = field(formData, "scheduleRoute");
+    const timing = field(formData, "scheduleTiming");
+    const scheduleType = field(formData, "scheduleType");
+    const intervalHours = optionalNumber(formData, "intervalHours");
+    const nextDoseRaw = field(formData, "nextDoseDue");
+    const instructions = field(formData, "scheduleInstructions");
+    if (!product || !dose || !route || !timing || !["Scheduled", "As Needed"].includes(scheduleType)) return;
+    if (scheduleType === "Scheduled" && (!intervalHours || intervalHours <= 0 || !nextDoseRaw)) return;
+    const nextDoseDue = nextDoseRaw ? chicagoLocalInputToIso(nextDoseRaw) : "";
+    const animalName = asText(animal.fields["Pet Name"]);
+    await airtableCreate(TABLES.medicationSchedules, {
+      "Schedule Name": `${animalName} · ${product}`,
+      Animal: [animalId],
+      "Medication / Product": product,
+      Dose: dose,
+      Route: route,
+      Timing: timing,
+      ...(intervalHours ? { "Interval Hours": intervalHours } : {}),
+      ...(nextDoseDue ? { "Next Dose Due": nextDoseDue } : {}),
+      "Schedule Type": scheduleType,
+      Status: "Active",
+      ...(instructions ? { Instructions: instructions } : {}),
+      "Created By": current.displayName,
+    }, true);
+    revalidatePath(`/portal/staff/animals/${animalId}`);
+    revalidatePath("/portal/staff");
+    revalidatePath("/portal/staff/my-shift");
+  }
+
+  async function updateMedicationScheduleStatus(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Staff");
+    if (!current.isAdministrator && !current.roles.includes("Medical")) return;
+    const scheduleId = field(formData, "scheduleId");
+    const nextStatus = field(formData, "status");
+    if (!activeMedicationSchedules.concat(animalMedicationSchedules.filter((record) => asText(record.fields.Status) === "Inactive")).some((record) => record.id === scheduleId)) return;
+    if (!["Active", "Inactive"].includes(nextStatus)) return;
+    await airtableUpdate(TABLES.medicationSchedules, scheduleId, { Status: nextStatus }, true);
+    revalidatePath(`/portal/staff/animals/${animalId}`);
+    revalidatePath("/portal/staff");
+    revalidatePath("/portal/staff/my-shift");
+  }
+
   async function recordCare(formData: FormData) {
     "use server";
     const current = await requirePortalRole("Staff", "write");
     const careType = field(formData, "careType");
     const alertLevel = field(formData, "alertLevel");
     const notes = field(formData, "notes");
-    const allowedCareTypes = ["Medication Support", "Behavior Observation", "Health Observation", "Grooming", "Other"];
+    const allowedCareTypes = ["Behavior Observation", "Health Observation", "Grooming", "Other"];
     const allowedAlertLevels = ["Monitor", "Needs Attention", "Urgent"];
     if (!allowedCareTypes.includes(careType) || !allowedAlertLevels.includes(alertLevel) || !notes) return;
 
@@ -436,6 +563,10 @@ export default async function AnimalProfilePage({
         "Completed By": current.displayName,
         "Alert Level": alertLevel,
         "Follow-Up Needed": followUpNeeded,
+        "Alert Status": "Open",
+        "Routed Roles": alertLevel === "Urgent" ? ["Animal Care Staff", "Shelter Manager", "Executive Director"] : ["Animal Care Staff", "Shelter Manager"],
+        "Assigned Role": "Shelter Manager",
+        "Alert History": `${new Date().toISOString()} · Created by ${current.displayName} · Routed to animal care staff and ${alertLevel === "Urgent" ? "Shelter Manager and Executive Director" : "Shelter Manager"}.`,
         ...(followUpDate ? { "Follow-Up Date": followUpDate } : {}),
         "Notes / Observation": notes,
         ...(followUpNeeded
@@ -490,7 +621,7 @@ export default async function AnimalProfilePage({
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <StatusPill>{status || "No status"}</StatusPill>
-                  <a href="#adoption-website-details" title="Open Adoption & website details" aria-label={`Website readiness: ${readiness || "unavailable"}. Open Adoption and website details.`} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold hover:bg-orange-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{readiness || "Website readiness unavailable"}</a>
+                  <a href="#adoption-website-details" title="Open Adoption & website details" aria-label={`Website readiness: ${readiness || "unavailable"}. Open Adoption and website details.`} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold hover:bg-orange-100 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{readiness ? `Website readiness: ${readiness}` : "Website readiness unavailable"}</a>
                   {isPublicListing && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">Public listing</span>}
                 </div>
               </div>
@@ -503,7 +634,7 @@ export default async function AnimalProfilePage({
                 <Detail label="Microchip" value={asText(animal.fields["Microchip Number"])} />
                 <Detail label="Microchip status" value={asText(animal.fields["Microchip Registration Status"])} />
                 <Detail label="Bonded companion" value={bondedNames.join(", ")} />
-                <Detail label="Medical review" value={relatedMedical.some((record) => Boolean(record.fields["Needs Veterinarian Review"]) && !["Reviewed", "Resolved"].includes(asText(record.fields["Veterinary Review Status"]))) ? "Needs review" : "No unresolved review"} />
+                <Detail label="Veterinary review" value={relatedMedical.some((record) => Boolean(record.fields["Needs Veterinarian Review"]) && !["Reviewed", "Resolved"].includes(asText(record.fields["Veterinary Review Status"]))) ? "Needs review" : "No unresolved review"} />
               </dl>
             </div>
           </div>
@@ -518,10 +649,17 @@ export default async function AnimalProfilePage({
           </a>
         )}
 
+        {activeCareAlerts.length > 0 && (
+          <a href={`/portal/staff/care-alerts?animal=${animalId}`} className="mb-4 block rounded-2xl border border-orange-300 bg-orange-50 px-5 py-4 font-semibold text-orange-950 hover:bg-orange-100">
+            {activeCareAlerts.length} open care alert{activeCareAlerts.length === 1 ? "" : "s"} · Review shared follow-up
+          </a>
+        )}
+
         <nav className="mb-8 flex gap-2 overflow-x-auto rounded-2xl border bg-white p-2 text-sm font-semibold shadow-sm">
           {[
             ["overview", "Overview"],
             ["weight", "Weight"],
+            ["medication", "Medication"],
             ["observations", "Observations"],
             ["medical", "Medical"],
             ["timeline", "Timeline"],
@@ -637,11 +775,68 @@ export default async function AnimalProfilePage({
             </div>
           </div>
 
+          <section id="medication" className="mb-6 scroll-mt-48 rounded-2xl border bg-white p-5">
+            <div className="mb-4 flex items-center gap-3">
+              <Pill className="h-6 w-6 text-primary" />
+              <div><h2 className="text-2xl font-bold">Medication Administration</h2><p className="text-sm text-muted-foreground">Record each medication dose given. The date and time are captured automatically.</p></div>
+            </div>
+            {activeMedicationSchedules.length > 0 && <div className="mb-5 space-y-3">
+              <h3 className="font-bold">Active medication schedules</h3>
+              {activeMedicationSchedules.map((schedule) => {
+                const due = asText(schedule.fields["Next Dose Due"]);
+                const isDue = due && new Date(due).getTime() <= Date.now();
+                return <article key={schedule.id} className={`rounded-xl border p-4 ${isDue ? "border-orange-300 bg-orange-50" : "bg-white"}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-2"><div><strong>{asText(schedule.fields["Medication / Product"])}</strong><p className="mt-1 text-sm text-muted-foreground">{asText(schedule.fields.Dose)} · {asText(schedule.fields.Route)} · {asText(schedule.fields.Timing)}</p>{asText(schedule.fields.Instructions) && <p className="mt-2 text-sm">{asText(schedule.fields.Instructions)}</p>}</div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${isDue ? "bg-orange-200 text-orange-950" : "bg-slate-100"}`}>{asText(schedule.fields["Schedule Type"]) === "As Needed" ? "As needed" : isDue ? "Dose due" : due ? `Next due ${formatDate(due, true)}` : "Scheduled"}</span></div>
+                  {(portalUser.isAdministrator || portalUser.roles.includes("Medical")) && <form action={updateMedicationScheduleStatus} className="mt-3"><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Inactive" /><button className="text-xs font-semibold text-primary hover:underline">Deactivate schedule</button></form>}
+                </article>;
+              })}
+            </div>}
+            <form action={recordMedication} className="mb-5 space-y-4 rounded-2xl bg-slate-50 p-5">
+              <h3 className="font-bold">Record medication given</h3>
+              {activeMedicationSchedules.length > 0 && <label className="block text-sm font-medium">Medication schedule, if applicable<select name="scheduleId" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Unscheduled / one-time medication</option>{activeMedicationSchedules.map((schedule) => <option key={schedule.id} value={schedule.id}>{asText(schedule.fields["Medication / Product"])} · {asText(schedule.fields.Dose)} · {asText(schedule.fields.Timing)}</option>)}</select></label>}
+              <div className="grid gap-4 md:grid-cols-3">
+                <label className="text-sm font-medium">Medication / product<input name="medicationProduct" required className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                <label className="text-sm font-medium">Dose<input name="medicationDose" required placeholder="e.g. 5 mg" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                <label className="text-sm font-medium">Route<input name="medicationRoute" required placeholder="e.g. oral" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+              </div>
+              <label className="block text-sm font-medium">Administration notes, if needed<textarea name="medicationNotes" rows={2} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+              <button className="rounded-full bg-primary px-6 py-3 font-semibold text-white shadow-sm hover:opacity-90">Save Medication Record</button>
+            </form>
+            {(portalUser.isAdministrator || portalUser.roles.includes("Medical")) && <details className="mb-5 rounded-xl border bg-white p-4">
+              <summary className="cursor-pointer font-semibold">Add medication schedule</summary>
+              <p className="mt-2 text-sm text-muted-foreground">For scheduled medication, enter the interval and next dose due time. Staff will see an in-portal reminder when it becomes due. As-needed schedules do not create a timed reminder.</p>
+              <form action={createMedicationSchedule} className="mt-4 space-y-4">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <label className="text-sm font-medium">Medication / product<input name="scheduleProduct" required className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+                  <label className="text-sm font-medium">Dose<input name="scheduleDose" required placeholder="e.g. 5 mg" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+                  <label className="text-sm font-medium">Route<input name="scheduleRoute" required placeholder="e.g. oral" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+                  <label className="text-sm font-medium">Timing<input name="scheduleTiming" required placeholder="e.g. Every 12 hours" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+                  <label className="text-sm font-medium">Schedule type<select name="scheduleType" defaultValue="Scheduled" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Scheduled</option><option>As Needed</option></select></label>
+                  <label className="text-sm font-medium">Repeat interval in hours<input name="intervalHours" type="number" min="1" step="1" className="mt-2 w-full rounded-xl border px-3 py-2.5" /><span className="mt-1 block text-xs text-muted-foreground">Required for timed schedules. Leave blank for as-needed medication.</span></label>
+                  <label className="text-sm font-medium md:col-span-2">Next dose due<input name="nextDoseDue" type="datetime-local" className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+                </div>
+                <label className="block text-sm font-medium">Instructions<textarea name="scheduleInstructions" rows={2} className="mt-2 w-full rounded-xl border px-3 py-2.5" /></label>
+                <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90">Save Medication Schedule</button>
+              </form>
+            </details>}
+            {animalMedicationSchedules.some((schedule) => asText(schedule.fields.Status) === "Inactive") && <details className="mb-5 rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Inactive schedules ({animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").length})</summary><div className="mt-3 space-y-2">{animalMedicationSchedules.filter((schedule) => asText(schedule.fields.Status) === "Inactive").map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{asText(schedule.fields["Medication / Product"])} · {asText(schedule.fields.Dose)} · Inactive</span>{(portalUser.isAdministrator || portalUser.roles.includes("Medical")) && <form action={updateMedicationScheduleStatus}><input type="hidden" name="scheduleId" value={schedule.id} /><input type="hidden" name="status" value="Active" /><button className="font-semibold text-primary hover:underline">Reactivate</button></form>}</div>)}</div></details>}
+            <div className="space-y-3">
+              {medicationEntries.length ? medicationEntries.slice(0, 30).map((record) => (
+                <article key={record.id} className="rounded-xl border p-4 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2"><strong>{asText(record.fields["Medication / Product"]) || "Medication"}</strong><span className="text-muted-foreground">{formatDate(record.fields["Date / Time"], true)}</span></div>
+                  <p className="mt-1">{asText(record.fields["Medication Dose"])} · {asText(record.fields["Medication Route"])}</p>
+                  <p className="mt-1 text-muted-foreground">Given by {asText(record.fields["Completed By"]) || "Staff"}</p>
+                  {asText(record.fields["Notes / Observation"]) && <p className="mt-2">{asText(record.fields["Notes / Observation"])}</p>}
+                </article>
+              )) : <Empty>No medication administrations have been recorded for this animal.</Empty>}
+            </div>
+          </section>
+
           <div id="observations" className="mb-4 scroll-mt-48 flex items-center gap-3">
             <ClipboardCheck className="h-6 w-6 text-primary" />
             <div>
               <h2 className="text-2xl font-bold">Observations &amp; Concerns</h2>
-              <p className="text-sm text-muted-foreground">Record medication, notable behavior or health observations, and follow-up for this animal.</p>
+              <p className="text-sm text-muted-foreground">Record notable behavior or health observations, and follow-up for this animal.</p>
             </div>
           </div>
           <form action={recordCare} className="mb-6 space-y-4 rounded-2xl bg-slate-50 p-5 md:p-6">
@@ -650,7 +845,6 @@ export default async function AnimalProfilePage({
               <label className="block text-sm font-medium">Entry type
                 <select name="careType" required defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5">
                   <option value="" disabled>Select entry type</option>
-                  <option value="Medication Support">Medication</option>
                   <option value="Behavior Observation">Behavior observation</option>
                   <option value="Health Observation">Health observation</option>
                   <option value="Grooming">Grooming / hygiene</option>

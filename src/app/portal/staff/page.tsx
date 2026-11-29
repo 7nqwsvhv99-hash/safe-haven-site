@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { getPortalContext, getStaffPortalData, airtableList, asText, TABLES } from "@/lib/portal";
 import { getSafeHavenAirtableConfig } from "@/lib/airtable-config";
+import CareNotifications from "./care-notifications";
 
 const cardClass =
   "staff-command-card group block h-full rounded-2xl border bg-white p-5 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
@@ -242,6 +243,8 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
               Start with your responsibilities, review what needs attention, and open the right workspace for your work.
             </p>
           </header>
+
+          <CareNotifications />
 
           <section className={staffUi.panel+" mb-6"} aria-label="Your daily workspace">
             <p className={staffUi.eyebrow}>YOUR DAILY WORKSPACE</p>
