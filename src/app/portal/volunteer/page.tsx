@@ -301,7 +301,6 @@ export default async function VolunteerPortalPage() {
             <div className="space-y-8">
               {context.isBoard && !data.volunteer && <div className="rounded-2xl border border-primary/15 bg-primary/5 p-5 text-sm"><strong>Board View:</strong> This account is not linked to a volunteer profile. Shared announcements, current needs, and the volunteer interface are available below. Personalized schedules and hour history appear only for an active volunteer.</div>}
 
-              <div className="grid gap-6 xl:grid-cols-2">
               <details className="rounded-2xl border bg-white p-5 shadow-sm">
                 <summary className="cursor-pointer font-semibold text-primary">Quick guide for event volunteers</summary>
                 <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-700">
@@ -317,8 +316,7 @@ export default async function VolunteerPortalPage() {
                 <div className="mb-5 flex items-center gap-3"><CalendarDays className="h-6 w-6 text-primary"/><h2 className="text-2xl font-bold">Open Event Shifts</h2></div>
                 {data.openEventShifts.length ? <div className="grid gap-4 md:grid-cols-2">{data.openEventShifts.map((shift)=><article key={shift.id} className="rounded-2xl bg-slate-50 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{shift.eventName}</p><h3 className="mt-1 font-semibold">{shift.title}</h3><p className="mt-1 text-sm text-muted-foreground">{shift.start ? formatDateTime(shift.start) : "Time to be confirmed"}{shift.end ? ` – ${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(new Date(shift.end))}` : ""}</p>{shift.location&&<p className="mt-1 text-sm text-muted-foreground">{shift.location}</p>}</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{shift.available} {shift.available===1?"place":"places"} open</span></div><form action={signUpForEventShift} className="mt-4"><input type="hidden" name="shiftId" value={shift.id}/><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Sign up</button></form></article>)}</div> : <p className="text-muted-foreground">There are no open event shifts at the moment. Check back for new opportunities.</p>}
               </section>}
-              </div>
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <div className="space-y-6">
                 <section className="rounded-3xl border bg-white p-7 shadow-sm">
                   <div className="mb-5 flex items-center gap-3">
                     <CalendarDays className="h-6 w-6 text-primary" />
