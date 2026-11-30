@@ -16,8 +16,14 @@ function field(formData: FormData, name: string) {
 }
 
 const audiences = ["Volunteer", "Clinic Team", "Staff", "Foster", "All"];
-const statuses = ["Draft", "Published", "Archived"];
-const priorities = ["Normal", "Important", "Urgent"];
+const statuses = ["Draft", "Published"];
+const priorities = ["Important", "Urgent"];
+
+function audienceLabel(audience: string) {
+  if (audience === "Volunteer") return "Volunteers";
+  if (audience === "Foster") return "Fosters";
+  return audience;
+}
 
 function displayDate(value: unknown) {
   const text = asText(value);
@@ -32,7 +38,7 @@ export default async function AnnouncementsPage() {
   await requirePortalRole("Staff");
   const records = await airtableList(
     TABLES.announcements,
-    ["Title", "Audience", "Status", "Message", "Publish Date", "Expires", "Priority", "CTA Label", "CTA URL", "Display Order"],
+    ["Title", "Audience", "Status", "Message", "Publish Date", "Expires", "Priority", "Display Order"],
     { sort: [{ field: "Display Order", direction: "asc" }] }
   );
   const actualAnnouncements = records.filter((record) =>
@@ -48,7 +54,7 @@ export default async function AnnouncementsPage() {
     if (!title || !message || !selectedAudiences.length) return;
 
     const status = field(formData, "status") || "Draft";
-    const priority = field(formData, "priority") || "Normal";
+    const priority = field(formData, "priority") || "Important";
     const displayOrderRaw = field(formData, "displayOrder");
     const displayOrder = displayOrderRaw ? Number(displayOrderRaw) : 0;
 
@@ -59,9 +65,7 @@ export default async function AnnouncementsPage() {
       Message: message,
       "Publish Date": field(formData, "publishDate") || null,
       Expires: field(formData, "expires") || null,
-      Priority: priorities.includes(priority) ? priority : "Normal",
-      "CTA Label": field(formData, "ctaLabel"),
-      "CTA URL": field(formData, "ctaUrl"),
+      Priority: priorities.includes(priority) ? priority : "Important",
       "Display Order": Number.isFinite(displayOrder) ? displayOrder : 0,
     }, true);
 
@@ -82,7 +86,7 @@ export default async function AnnouncementsPage() {
     if (!id || !title || !message || !selectedAudiences.length) return;
 
     const status = field(formData, "status") || "Draft";
-    const priority = field(formData, "priority") || "Normal";
+    const priority = field(formData, "priority") || "Important";
     const displayOrderRaw = field(formData, "displayOrder");
     const displayOrder = displayOrderRaw ? Number(displayOrderRaw) : 0;
 
@@ -93,9 +97,7 @@ export default async function AnnouncementsPage() {
       Message: message,
       "Publish Date": field(formData, "publishDate") || null,
       Expires: field(formData, "expires") || null,
-      Priority: priorities.includes(priority) ? priority : "Normal",
-      "CTA Label": field(formData, "ctaLabel"),
-      "CTA URL": field(formData, "ctaUrl"),
+      Priority: priorities.includes(priority) ? priority : "Important",
       "Display Order": Number.isFinite(displayOrder) ? displayOrder : 0,
     }, true);
 
@@ -132,8 +134,10 @@ export default async function AnnouncementsPage() {
               <div className="space-y-4">
                 {actualAnnouncements.map((record) => {
                   const currentAudiences = asStrings(record.fields.Audience);
-                  const status = asText(record.fields.Status) || "Draft";
-                  const priority = asText(record.fields.Priority) || "Normal";
+                  const storedStatus = asText(record.fields.Status);
+                  const status = statuses.includes(storedStatus) ? storedStatus : "Draft";
+                  const storedPriority = asText(record.fields.Priority);
+                  const priority = priorities.includes(storedPriority) ? storedPriority : "Important";
                   return (
                     <details key={record.id} className="rounded-2xl border bg-slate-50 p-5">
                       <summary className="cursor-pointer list-none">
@@ -142,9 +146,9 @@ export default async function AnnouncementsPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <h3 className="font-bold">{asText(record.fields.Title) || "Untitled announcement"}</h3>
                               <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold">{status}</span>
-                              {priority !== "Normal" && <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{priority}</span>}
+                              <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">{priority}</span>
                             </div>
-                            <p className="mt-2 text-sm text-muted-foreground">{currentAudiences.join(", ") || "No audience selected"}</p>
+                            <p className="mt-2 text-sm text-muted-foreground">{currentAudiences.map(audienceLabel).join(", ") || "No audience selected"}</p>
                             <p className="mt-1 text-xs text-muted-foreground">
                               Publish: {displayDate(record.fields["Publish Date"])} · Expires: {displayDate(record.fields.Expires)}
                             </p>
@@ -166,12 +170,12 @@ export default async function AnnouncementsPage() {
                           <div className="mt-2 flex flex-wrap gap-3">
                             {audiences.map((audience) => (
                               <label key={audience} className="flex items-center gap-2 text-sm">
-                                <input name="audience" value={audience} type="checkbox" defaultChecked={currentAudiences.includes(audience)} /> {audience}
+                                <input name="audience" value={audience} type="checkbox" defaultChecked={currentAudiences.includes(audience)} /> {audienceLabel(audience)}
                               </label>
                             ))}
                           </div>
                         </fieldset>
-                        <div className="grid gap-4 md:grid-cols-2">
+                        <div className="grid gap-4 md:grid-cols-3">
                           <label className="text-sm font-medium">Status
                             <select name="status" defaultValue={status} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
                               {statuses.map((item) => <option key={item}>{item}</option>)}
@@ -181,21 +185,18 @@ export default async function AnnouncementsPage() {
                             <select name="priority" defaultValue={priority} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
                               {priorities.map((item) => <option key={item}>{item}</option>)}
                             </select>
+                            <span className="mt-1 block text-xs font-normal text-muted-foreground">Important: planned updates such as holiday hours. Urgent: time-sensitive changes such as weather cancellations.</span>
                           </label>
+                          <label className="text-sm font-medium">Display order
+                            <input name="displayOrder" type="number" step="1" defaultValue={typeof record.fields["Display Order"] === "number" ? String(record.fields["Display Order"]) : "0"} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" />
+                          </label>
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-2">
                           <label className="text-sm font-medium">Publish date
                             <input name="publishDate" type="date" defaultValue={asText(record.fields["Publish Date"])} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" />
                           </label>
                           <label className="text-sm font-medium">Expiration date
                             <input name="expires" type="date" defaultValue={asText(record.fields.Expires)} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" />
-                          </label>
-                          <label className="text-sm font-medium">Button label
-                            <input name="ctaLabel" defaultValue={asText(record.fields["CTA Label"])} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" />
-                          </label>
-                          <label className="text-sm font-medium">Button URL
-                            <input name="ctaUrl" type="url" defaultValue={asText(record.fields["CTA URL"])} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" />
-                          </label>
-                          <label className="text-sm font-medium">Display order
-                            <input name="displayOrder" type="number" step="1" defaultValue={typeof record.fields["Display Order"] === "number" ? String(record.fields["Display Order"]) : "0"} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" />
                           </label>
                         </div>
                         <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Save announcement</button>
@@ -222,38 +223,35 @@ export default async function AnnouncementsPage() {
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     {audiences.map((audience) => (
                       <label key={audience} className="flex items-center gap-2 text-sm">
-                        <input name="audience" value={audience} type="checkbox" /> {audience}
+                        <input name="audience" value={audience} type="checkbox" /> {audienceLabel(audience)}
                       </label>
                     ))}
                   </div>
                 </fieldset>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-3 md:grid-cols-3">
                   <label className="text-sm font-medium">Status
                     <select name="status" defaultValue="Draft" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
                       {statuses.map((item) => <option key={item}>{item}</option>)}
                     </select>
                   </label>
                   <label className="text-sm font-medium">Priority
-                    <select name="priority" defaultValue="Normal" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
+                    <select name="priority" defaultValue="Important" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
                       {priorities.map((item) => <option key={item}>{item}</option>)}
                     </select>
+                    <span className="mt-1 block text-xs font-normal text-muted-foreground">Important: planned updates such as holiday hours. Urgent: time-sensitive changes such as weather cancellations.</span>
+                  </label>
+                  <label className="text-sm font-medium">Display order
+                    <input name="displayOrder" type="number" step="1" defaultValue="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" />
                   </label>
                 </div>
-                <label className="block text-sm font-medium">Publish date
-                  <input name="publishDate" type="date" className="mt-1 w-full rounded-xl border px-3 py-2.5" />
-                </label>
-                <label className="block text-sm font-medium">Expiration date
-                  <input name="expires" type="date" className="mt-1 w-full rounded-xl border px-3 py-2.5" />
-                </label>
-                <label className="block text-sm font-medium">Button label
-                  <input name="ctaLabel" placeholder="Optional" className="mt-1 w-full rounded-xl border px-3 py-2.5" />
-                </label>
-                <label className="block text-sm font-medium">Button URL
-                  <input name="ctaUrl" type="url" placeholder="Optional" className="mt-1 w-full rounded-xl border px-3 py-2.5" />
-                </label>
-                <label className="block text-sm font-medium">Display order
-                  <input name="displayOrder" type="number" step="1" defaultValue="0" className="mt-1 w-full rounded-xl border px-3 py-2.5" />
-                </label>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="text-sm font-medium">Publish date
+                    <input name="publishDate" type="date" className="mt-1 w-full rounded-xl border px-3 py-2.5" />
+                  </label>
+                  <label className="text-sm font-medium">Expiration date
+                    <input name="expires" type="date" className="mt-1 w-full rounded-xl border px-3 py-2.5" />
+                  </label>
+                </div>
                 <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Create Announcement</button>
               </form>
             </section>
