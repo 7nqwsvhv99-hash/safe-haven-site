@@ -301,6 +301,7 @@ export default async function VolunteerPortalPage() {
             <div className="space-y-8">
               {context.isBoard && !data.volunteer && <div className="rounded-2xl border border-primary/15 bg-primary/5 p-5 text-sm"><strong>Board View:</strong> This account is not linked to a volunteer profile. Shared announcements, current needs, and the volunteer interface are available below. Personalized schedules and hour history appear only for an active volunteer.</div>}
 
+              <div className="grid gap-6 xl:grid-cols-2">
               <details className="rounded-2xl border bg-white p-5 shadow-sm">
                 <summary className="cursor-pointer font-semibold text-primary">Quick guide for event volunteers</summary>
                 <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-700">
@@ -311,6 +312,105 @@ export default async function VolunteerPortalPage() {
                   <a href="mailto:safehavenvolunteering1471@gmail.com?subject=Volunteer%20event%20question" className="inline-flex rounded-full bg-primary px-4 py-2 font-semibold text-white transition hover:opacity-90">Email Cher</a>
                 </div>
               </details>
+
+              {data.volunteer && <section className="rounded-3xl border bg-white p-7 shadow-sm">
+                <div className="mb-5 flex items-center gap-3"><CalendarDays className="h-6 w-6 text-primary"/><h2 className="text-2xl font-bold">Open Event Shifts</h2></div>
+                {data.openEventShifts.length ? <div className="grid gap-4 md:grid-cols-2">{data.openEventShifts.map((shift)=><article key={shift.id} className="rounded-2xl bg-slate-50 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{shift.eventName}</p><h3 className="mt-1 font-semibold">{shift.title}</h3><p className="mt-1 text-sm text-muted-foreground">{shift.start ? formatDateTime(shift.start) : "Time to be confirmed"}{shift.end ? ` – ${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(new Date(shift.end))}` : ""}</p>{shift.location&&<p className="mt-1 text-sm text-muted-foreground">{shift.location}</p>}</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{shift.available} {shift.available===1?"place":"places"} open</span></div><form action={signUpForEventShift} className="mt-4"><input type="hidden" name="shiftId" value={shift.id}/><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Sign up</button></form></article>)}</div> : <p className="text-muted-foreground">There are no open event shifts at the moment. Check back for new opportunities.</p>}
+              </section>}
+              </div>
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <section className="rounded-3xl border bg-white p-7 shadow-sm">
+                  <div className="mb-5 flex items-center gap-3">
+                    <CalendarDays className="h-6 w-6 text-primary" />
+                    <h2 className="text-2xl font-bold">My Schedule</h2>
+                  </div>
+                  {data.shifts.length ? (
+                    <div className="space-y-4">
+                      {data.shifts.map((shift) => (
+                        <div key={shift.id} className="rounded-2xl bg-slate-50 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <p className="font-semibold">{shift.shift || shift.area || "Volunteer Shift"}</p>
+                              <p className="mt-1 text-sm text-muted-foreground">{formatDateTime(shift.start)}</p>
+                              {shift.location && <p className="mt-1 text-sm text-muted-foreground">{shift.location}</p>}
+                            </div>
+                            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{shift.status}</span>
+                          </div>
+                          {shift.notes && <p className="mt-3 text-sm text-muted-foreground">{shift.notes}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-muted-foreground">No upcoming volunteer shifts are currently assigned to you.</p>
+                  )}
+                </section>
+
+                <section id="hours" className="scroll-mt-32 rounded-3xl border bg-white p-7 shadow-sm">
+                  <div className="mb-5 flex items-center gap-3">
+                    <Clock3 className="h-6 w-6 text-primary" />
+                    <h2 className="text-2xl font-bold">Log Hours &amp; Attendance</h2>
+                  </div>
+                  <div className="grid gap-6 xl:grid-cols-2">
+                  {data.volunteer && <div className="rounded-2xl bg-slate-50 p-5">
+                    {openAttendance.length > 0 ? <>
+                      <h3 className="font-semibold">You are checked in</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Started {formatDateTime(asText(openAttendance[0].fields["Check In At"]))}{asText(openAttendance[0].fields["Volunteer Activity"]) ? ` · ${asText(openAttendance[0].fields["Volunteer Activity"])}` : ""}{asText(openAttendance[0].fields["Related Event / Shift"]) ? ` · ${asText(openAttendance[0].fields["Related Event / Shift"])}` : ""}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Check out when you finish. Your recorded hours will be sent for coordinator review.</p>
+                      <form action={checkOut} className="mt-4"><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check Out</button></form>
+                    </> : <>
+                      <h3 className="font-semibold">Check in for today</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">Check in when you begin any in-person volunteer activity, including socializing animals, clinic work, and events. Check out when you finish; the portal records your time for coordinator review.</p>
+                      <form action={checkIn} className="mt-4 grid gap-4 md:grid-cols-2 md:items-end">
+                        <label className="text-sm font-medium">Volunteer activity<select required name="attendanceActivity" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select an activity</option>{volunteerActivities.map((activity) => <option key={activity}>{activity}</option>)}</select></label>
+                        {todayAcceptedEventShifts.length > 1 ? <label className="text-sm font-medium">Accepted event shift, if applicable<select name="attendanceInvitation" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Select only if you’re attending one of these shifts</option>{todayAcceptedEventShifts.map((invitation) => <option key={invitation.id} value={invitation.id}>{[invitation.eventName, invitation.shift?.title].filter(Boolean).join(" · ") || "Scheduled event shift"}</option>)}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">Leave blank when you’re here for another volunteer activity.</span></label> : todayAcceptedEventShifts.length === 1 ? <p className="rounded-xl bg-white p-3 text-sm text-muted-foreground">Accepted shift today: <strong className="text-foreground">{[todayAcceptedEventShifts[0].eventName, todayAcceptedEventShifts[0].shift?.title].filter(Boolean).join(" · ")}</strong>. We’ll attach it automatically if you select an event activity.</p> : <label className="text-sm font-medium">Event or shift name, if applicable<input name="attendanceEvent" maxLength={150} placeholder="e.g., Bark in the Park or Galena Living Windows" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs font-normal text-muted-foreground">Add a name for an event or scheduled shift. Leave blank for regular volunteer activities.</span></label>}
+                        <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white md:col-span-2 md:justify-self-start">Check In</button>
+                      </form>
+                    </>}
+                  </div>}
+                  <div className="rounded-2xl bg-slate-50 p-5">
+                    <h3 className="mb-4 font-semibold">Enter hours manually</h3>
+                    <p className="mb-4 text-sm text-muted-foreground">Use this for remote work, earlier volunteer time, or when you could not check in and out. Enter each period once. Do not enter time already recorded by check-in and check-out. If a check-in needs correction, contact Cher first.</p>
+                  <form action={logHours} className="space-y-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <label className="text-sm font-medium">
+                        Date
+                        <input required name="date" type="date" className="mt-2 w-full rounded-xl border bg-white px-3 py-2" />
+                      </label>
+                      <label className="text-sm font-medium">
+                        Hours
+                        <input required min="0.25" step="0.25" name="hours" type="number" className="mt-2 w-full rounded-xl border bg-white px-3 py-2" />
+                      </label>
+                    </div>
+                    <label className="block text-sm font-medium">
+                      Activity
+                      <select required name="activity" className="mt-2 w-full rounded-xl border bg-white px-3 py-2">
+                        <option value="">Select an activity</option>
+                        {volunteerActivities.map((activity) => <option key={activity}>{activity}</option>)}
+                      </select>
+                    </label>
+                    <label className="block text-sm font-medium">Event or shift name, if applicable<input name="relatedEvent" maxLength={150} placeholder="e.g., Bark in the Park or Galena Living Windows" className="mt-2 w-full rounded-xl border bg-white px-3 py-2"/></label>
+                    <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90" type="submit">
+                      Save Hours
+                    </button>
+                  </form>
+                  </div>
+                  </div>
+
+                  {data.hours.length > 0 && (
+                    <div className="mt-7 border-t pt-5">
+                      <h3 className="font-semibold">Recent entries</h3>
+                      <div className="mt-3 space-y-2">
+                        {data.hours.slice(0, 5).map((entry) => (
+                          <div key={entry.id} className="flex items-center justify-between gap-4 text-sm">
+                            <span>{formatDate(entry.date)} · {entry.activity}</span>
+                            <strong>{entry.hours ?? 0} hr</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
 
               {data.announcements.length > 0 && (
                 <section className="rounded-3xl border bg-white p-7 shadow-sm">
@@ -347,102 +447,6 @@ export default async function VolunteerPortalPage() {
                   <div className="mt-4 flex flex-wrap gap-2">{["Invited", "Reconfirmation Required"].includes(invitation.status) ? <><form action={respondToEventInvitation}><input type="hidden" name="invitationId" value={invitation.id}/><input type="hidden" name="response" value="Accept"/><button className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-white">{invitation.status === "Reconfirmation Required" ? "Confirm new time" : "Accept shift"}</button></form><form action={respondToEventInvitation}><input type="hidden" name="invitationId" value={invitation.id}/><input type="hidden" name="response" value="Decline"/><button className="rounded-full border px-4 py-2 text-sm font-semibold">Decline</button></form></> : invitation.status === "Accepted" ? <form action={respondToEventInvitation}><input type="hidden" name="invitationId" value={invitation.id}/><input type="hidden" name="response" value="Release"/><button className="rounded-full border px-4 py-2 text-sm font-semibold">Release my place</button></form> : null}{invitation.notice&&!["Invited","Accepted","Reconfirmation Required"].includes(invitation.status)&&<form action={respondToEventInvitation}><input type="hidden" name="invitationId" value={invitation.id}/><input type="hidden" name="response" value="Dismiss"/><button className="rounded-full border px-4 py-2 text-sm font-semibold">Dismiss update</button></form>}</div>
                 </article>)}</div>
               </section>}
-              {data.volunteer && <section className="rounded-3xl border bg-white p-7 shadow-sm">
-                <div className="mb-5 flex items-center gap-3"><CalendarDays className="h-6 w-6 text-primary"/><h2 className="text-2xl font-bold">Open Event Shifts</h2></div>
-                {data.openEventShifts.length ? <div className="grid gap-4 md:grid-cols-2">{data.openEventShifts.map((shift)=><article key={shift.id} className="rounded-2xl bg-slate-50 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{shift.eventName}</p><h3 className="mt-1 font-semibold">{shift.title}</h3><p className="mt-1 text-sm text-muted-foreground">{shift.start ? formatDateTime(shift.start) : "Time to be confirmed"}{shift.end ? ` – ${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(new Date(shift.end))}` : ""}</p>{shift.location&&<p className="mt-1 text-sm text-muted-foreground">{shift.location}</p>}</div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold">{shift.available} {shift.available===1?"place":"places"} open</span></div><form action={signUpForEventShift} className="mt-4"><input type="hidden" name="shiftId" value={shift.id}/><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Sign up</button></form></article>)}</div> : <p className="text-muted-foreground">There are no open event shifts at the moment. Check back for new opportunities.</p>}
-              </section>}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <section className="rounded-3xl border bg-white p-7 shadow-sm">
-                  <div className="mb-5 flex items-center gap-3">
-                    <CalendarDays className="h-6 w-6 text-primary" />
-                    <h2 className="text-2xl font-bold">My Schedule</h2>
-                  </div>
-                  {data.shifts.length ? (
-                    <div className="space-y-4">
-                      {data.shifts.map((shift) => (
-                        <div key={shift.id} className="rounded-2xl bg-slate-50 p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p className="font-semibold">{shift.shift || shift.area || "Volunteer Shift"}</p>
-                              <p className="mt-1 text-sm text-muted-foreground">{formatDateTime(shift.start)}</p>
-                              {shift.location && <p className="mt-1 text-sm text-muted-foreground">{shift.location}</p>}
-                            </div>
-                            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{shift.status}</span>
-                          </div>
-                          {shift.notes && <p className="mt-3 text-sm text-muted-foreground">{shift.notes}</p>}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-muted-foreground">No upcoming volunteer shifts are currently assigned to you.</p>
-                  )}
-                </section>
-
-                <section id="hours" className="scroll-mt-32 rounded-3xl border bg-white p-7 shadow-sm">
-                  <div className="mb-5 flex items-center gap-3">
-                    <Clock3 className="h-6 w-6 text-primary" />
-                    <h2 className="text-2xl font-bold">Log Hours &amp; Attendance</h2>
-                  </div>
-                  {data.volunteer && <div className="mb-6 rounded-2xl bg-slate-50 p-5">
-                    {openAttendance.length > 0 ? <>
-                      <h3 className="font-semibold">You are checked in</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Started {formatDateTime(asText(openAttendance[0].fields["Check In At"]))}{asText(openAttendance[0].fields["Volunteer Activity"]) ? ` · ${asText(openAttendance[0].fields["Volunteer Activity"])}` : ""}{asText(openAttendance[0].fields["Related Event / Shift"]) ? ` · ${asText(openAttendance[0].fields["Related Event / Shift"])}` : ""}</p>
-                      <p className="mt-2 text-xs text-muted-foreground">Check out when you finish. Your recorded hours will be sent for coordinator review.</p>
-                      <form action={checkOut} className="mt-4"><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check Out</button></form>
-                    </> : <>
-                      <h3 className="font-semibold">Check in for today</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Check in when you begin any in-person volunteer activity, including socializing animals, clinic work, and events. Check out when you finish; the portal records your time for coordinator review.</p>
-                      <form action={checkIn} className="mt-4 grid gap-4 md:grid-cols-2 md:items-end">
-                        <label className="text-sm font-medium">Volunteer activity<select required name="attendanceActivity" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select an activity</option>{volunteerActivities.map((activity) => <option key={activity}>{activity}</option>)}</select></label>
-                        {todayAcceptedEventShifts.length > 1 ? <label className="text-sm font-medium">Accepted event shift, if applicable<select name="attendanceInvitation" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Select only if you’re attending one of these shifts</option>{todayAcceptedEventShifts.map((invitation) => <option key={invitation.id} value={invitation.id}>{[invitation.eventName, invitation.shift?.title].filter(Boolean).join(" · ") || "Scheduled event shift"}</option>)}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">Leave blank when you’re here for another volunteer activity.</span></label> : todayAcceptedEventShifts.length === 1 ? <p className="rounded-xl bg-white p-3 text-sm text-muted-foreground">Accepted shift today: <strong className="text-foreground">{[todayAcceptedEventShifts[0].eventName, todayAcceptedEventShifts[0].shift?.title].filter(Boolean).join(" · ")}</strong>. We’ll attach it automatically if you select an event activity.</p> : <label className="text-sm font-medium">Event or shift name, if applicable<input name="attendanceEvent" maxLength={150} placeholder="e.g., Bark in the Park or Galena Living Windows" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs font-normal text-muted-foreground">Add a name for an event or scheduled shift. Leave blank for regular volunteer activities.</span></label>}
-                        <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white md:col-span-2 md:justify-self-start">Check In</button>
-                      </form>
-                    </>}
-                  </div>}
-                  <div className="border-t pt-5">
-                    <h3 className="mb-4 font-semibold">Enter hours manually</h3>
-                    <p className="mb-4 text-sm text-muted-foreground">Use this for remote work, earlier volunteer time, or when you could not check in and out. Enter each period once. Do not enter time already recorded by check-in and check-out. If a check-in needs correction, contact Cher first.</p>
-                  <form action={logHours} className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <label className="text-sm font-medium">
-                        Date
-                        <input required name="date" type="date" className="mt-2 w-full rounded-xl border bg-white px-3 py-2" />
-                      </label>
-                      <label className="text-sm font-medium">
-                        Hours
-                        <input required min="0.25" step="0.25" name="hours" type="number" className="mt-2 w-full rounded-xl border bg-white px-3 py-2" />
-                      </label>
-                    </div>
-                    <label className="block text-sm font-medium">
-                      Activity
-                      <select required name="activity" className="mt-2 w-full rounded-xl border bg-white px-3 py-2">
-                        <option value="">Select an activity</option>
-                        {volunteerActivities.map((activity) => <option key={activity}>{activity}</option>)}
-                      </select>
-                    </label>
-                    <label className="block text-sm font-medium">Event or shift name, if applicable<input name="relatedEvent" maxLength={150} placeholder="e.g., Bark in the Park or Galena Living Windows" className="mt-2 w-full rounded-xl border bg-white px-3 py-2"/></label>
-                    <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90" type="submit">
-                      Save Hours
-                    </button>
-                  </form>
-                  </div>
-
-                  {data.hours.length > 0 && (
-                    <div className="mt-7 border-t pt-5">
-                      <h3 className="font-semibold">Recent entries</h3>
-                      <div className="mt-3 space-y-2">
-                        {data.hours.slice(0, 5).map((entry) => (
-                          <div key={entry.id} className="flex items-center justify-between gap-4 text-sm">
-                            <span>{formatDate(entry.date)} · {entry.activity}</span>
-                            <strong>{entry.hours ?? 0} hr</strong>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </section>
-              </div>
-
               {data.needs.length > 0 && (
                 <section className="rounded-3xl border bg-white p-7 shadow-sm">
                   <div className="mb-5 flex items-center gap-3">

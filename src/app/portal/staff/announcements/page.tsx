@@ -122,15 +122,15 @@ export default async function AnnouncementsPage() {
             </p>
           </header>
 
-          <div className="grid gap-6 xl:grid-cols-[1.35fr_0.65fr]">
-            <section className="rounded-3xl border bg-white p-6 shadow-sm">
+          <div className="space-y-6">
+            {actualAnnouncements.length > 0 && <section className="rounded-3xl border bg-white p-6 shadow-sm">
               <div className="mb-5 flex items-center gap-3">
                 <Megaphone className="h-6 w-6 text-primary" />
                 <h2 className="text-2xl font-bold">Existing Announcements</h2>
               </div>
 
               <div className="space-y-4">
-                {actualAnnouncements.length ? actualAnnouncements.map((record) => {
+                {actualAnnouncements.map((record) => {
                   const currentAudiences = asStrings(record.fields.Audience);
                   const status = asText(record.fields.Status) || "Draft";
                   const priority = asText(record.fields.Priority) || "Normal";
@@ -202,12 +202,12 @@ export default async function AnnouncementsPage() {
                       </form>
                     </details>
                   );
-                }) : <p className="text-sm text-muted-foreground">No staff announcements have been created yet.</p>}
+                })}
               </div>
-            </section>
+            </section>}
 
-            <section className="h-fit rounded-3xl border bg-white p-6 shadow-sm">
-                <h2 className="text-2xl font-bold">Create Staff Announcement</h2>
+            <section className="rounded-3xl border bg-white p-6 shadow-sm">
+              <h2 className="text-2xl font-bold">Create Staff Announcement</h2>
               <p className="mt-2 text-sm text-muted-foreground">Start as a draft or publish immediately. Use an expiration date when the message should disappear automatically.</p>
 
               <form action={createAnnouncement} className="mt-5 space-y-4">
