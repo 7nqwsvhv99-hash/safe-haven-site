@@ -322,10 +322,10 @@ export default async function AdoptionManagementPage({
           {[
             ["Open applications", openApplications.length, ClipboardList],
             ["Approved", approvedApplications.length, BadgeCheck],
-            ["Application follow-up due", followUpsDue.length, CalendarClock],
+            ["Application follow-up required", followUpsDue.length, CalendarClock],
           ].map(([label, value, Icon]) => {
             const MetricIcon = Icon as typeof Heart;
-            return <div key={String(label)} className="rounded-2xl border bg-white p-5 shadow-sm"><MetricIcon className="mb-3 h-5 w-5 text-primary"/><p className="text-3xl font-bold">{String(value)}</p><p className="mt-1 text-sm text-muted-foreground">{String(label)}</p>{label === "Application follow-up due" && <p className="mt-2 text-xs text-muted-foreground">Applications marked Due or Needs Attention.</p>}</div>;
+            return <div key={String(label)} className="rounded-2xl border bg-white p-5 shadow-sm"><MetricIcon className="mb-3 h-5 w-5 text-primary"/><p className="text-3xl font-bold">{String(value)}</p><p className="mt-1 text-sm text-muted-foreground">{String(label)}</p></div>;
           })}
           <a href="#post-adoption-follow-up" className="rounded-2xl border border-orange-200 bg-white p-5 shadow-sm transition hover:border-primary hover:shadow-md" aria-label={`Jump to post-adoption follow-up, ${postAdoptionFollowUps.length} open follow-ups`}>
             <CalendarClock className="mb-3 h-5 w-5 text-primary"/><p className="text-3xl font-bold">{postAdoptionFollowUps.length}</p><p className="mt-1 text-sm text-muted-foreground">Post-Adoption Follow-Up</p><span className="mt-2 inline-block text-xs font-semibold text-primary">View follow-ups</span>
