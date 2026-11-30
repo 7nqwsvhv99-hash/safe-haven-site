@@ -366,8 +366,8 @@ export default async function VolunteerPortalPage() {
                     </>}
                   </div>}
                   <div className="rounded-2xl bg-slate-50 p-5">
-                    <h3 className="mb-4 font-semibold">Enter hours manually</h3>
-                    <p className="mb-4 text-sm text-muted-foreground">Use this for remote work, earlier volunteer time, or when you could not check in and out. Enter each period once. Do not enter time already recorded by check-in and check-out. If a check-in needs correction, contact Cher first.</p>
+                    <h3 className="mb-4 font-semibold">Enter Hours Manually</h3>
+                    <p className="mb-4 text-sm text-muted-foreground">Use this form for remote work, past volunteer time, or hours you couldn’t record with check-in and check-out. Don’t enter hours already recorded there. For a check-in correction, contact Cher.</p>
                   <form action={logHours} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label className="text-sm font-medium">
