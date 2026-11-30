@@ -390,6 +390,8 @@ export async function getVolunteerPortalData(email: string) {
       .filter((record) => ["Invited", "Accepted", "Reconfirmation Required"].includes(asText(record.fields.Status)) || Boolean(asText(record.fields["Volunteer Notice"])))
       .map((record) => {
         const shift = shifts.find((item) => asStrings(record.fields.Shift).includes(item.id));
+        const eventIds = [...asStrings(record.fields.Event), ...(shift ? asStrings(shift.fields.Event) : [])];
+        const event = eventRecords.find((item) => eventIds.includes(item.id));
         return {
           id: record.id,
           status: asText(record.fields.Status),
@@ -397,6 +399,7 @@ export async function getVolunteerPortalData(email: string) {
           notes: asText(record.fields.Notes),
           notice: asText(record.fields["Volunteer Notice"]),
           invitationKey: asText(record.fields["Invitation ID"]),
+          eventName: asText(event?.fields["Event Name"]),
           shift: shift ? {
             id: shift.id,
             title: asText(shift.fields.Shift),

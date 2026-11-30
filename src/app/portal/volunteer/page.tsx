@@ -5,6 +5,13 @@ import { CalendarDays, Clock3, Megaphone, Wrench, ArrowLeft, HeartHandshake } fr
 import { requirePortalRole, getVolunteerPortalData, airtableCreate, airtableList, airtableUpdate, asNumber, asStrings, asText, TABLES } from "@/lib/portal";
 import { isVolunteerOpportunity, volunteerOpportunityNames } from "@/lib/volunteer-opportunities";
 
+const volunteerActivities = [
+  "Clinic", "Adoption & Community Events", "Host an Event or Fundraiser", "Transportation",
+  "Gardening & Grounds", "Dog Socializing & Exercise", "Cat Socializing & Enrichment",
+  "Pet Food Pantry", "Building Maintenance", "Photography", "Social Media & Content",
+  "Administrative Support", "Fundraising & Event Support", "Other",
+];
+
 function formatDateTime(value: string) {
   if (!value) return "";
   return new Intl.DateTimeFormat("en-US", {
@@ -64,6 +71,11 @@ export default async function VolunteerPortalPage() {
   const availableOpportunities = volunteerOpportunityNames.filter(
     (opportunity) => !unavailableOpportunities.has(opportunity)
   );
+  const todayChicago = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const todayAcceptedEventShifts = data.eventInvitations.filter((invitation) => {
+    if (invitation.status !== "Accepted" || !invitation.shift?.start) return false;
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(invitation.shift.start)) === todayChicago;
+  });
 
   async function logHours(formData: FormData) {
     "use server";
@@ -74,13 +86,16 @@ export default async function VolunteerPortalPage() {
     const date = String(formData.get("date") || "");
     const hours = Number(formData.get("hours") || 0);
     const activity = String(formData.get("activity") || "");
-    if (!date || !Number.isFinite(hours) || hours <= 0 || !activity) return;
+    const relatedEvent = String(formData.get("relatedEvent") || "").slice(0, 150);
+    if (!date || !Number.isFinite(hours) || hours <= 0 || !volunteerActivities.includes(activity)) return;
 
     await airtableCreate(TABLES.volunteerHours, {
       Date: date,
       Volunteer: [latest.volunteer.id],
       Hours: hours,
       "Volunteer Activity": activity,
+      "Attendance Review Status": "Pending Review",
+      ...(relatedEvent ? { "Related Event / Shift": relatedEvent } : {}),
     });
 
     revalidatePath("/portal/volunteer");
@@ -101,9 +116,22 @@ export default async function VolunteerPortalPage() {
 
     const now = new Date();
     const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-    const activity = String(formData.get("attendanceActivity") || "Other");
-    const allowedActivities = ["Clinic", "Adoption & Community Events", "Administrative Support", "Other"];
-    if (!allowedActivities.includes(activity)) return;
+    const activity = String(formData.get("attendanceActivity") || "");
+    if (!volunteerActivities.includes(activity)) return;
+    const invitationId = String(formData.get("attendanceInvitation") || "");
+    const todaysMatches = latest.eventInvitations.filter((invitation) => invitation.status === "Accepted" && invitation.shift?.start && new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(invitation.shift.start)) === date);
+    let relatedEvent = String(formData.get("attendanceEvent") || "").trim().slice(0, 150);
+    const eventActivity = ["Adoption & Community Events", "Host an Event or Fundraiser", "Fundraising & Event Support"].includes(activity);
+    if (invitationId) {
+      const match = todaysMatches.find((invitation) => invitation.id === invitationId);
+      if (!match) return;
+      relatedEvent = [match.eventName, match.shift?.title].filter(Boolean).join(" · ");
+    } else if (eventActivity && todaysMatches.length === 1) {
+      const match = todaysMatches[0];
+      relatedEvent = [match.eventName, match.shift?.title].filter(Boolean).join(" · ");
+    } else if (eventActivity && todaysMatches.length > 1) {
+      return;
+    }
 
     await airtableCreate(TABLES.volunteerHours, {
       Date: date,
@@ -112,7 +140,7 @@ export default async function VolunteerPortalPage() {
       "Volunteer Activity": activity,
       "Check In At": now.toISOString(),
       "Attendance Review Status": "Checked In",
-      "Related Event / Shift": String(formData.get("attendanceEvent") || "").slice(0, 150),
+      "Related Event / Shift": relatedEvent,
     }, true);
     revalidatePath("/portal/volunteer");
     revalidatePath("/portal/volunteer/attendance");
@@ -363,17 +391,17 @@ export default async function VolunteerPortalPage() {
                       <form action={checkOut} className="mt-4"><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check Out</button></form>
                     </> : <>
                       <h3 className="font-semibold">Check in for today</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Use check-in and check-out for a volunteer shift you are doing today. Check in when you begin and check out when you finish; the portal calculates your time from those timestamps.</p>
-                      <form action={checkIn} className="mt-4 grid gap-4 md:grid-cols-[1fr_1.5fr_auto] md:items-end">
-                        <label className="text-sm font-medium">Activity<select name="attendanceActivity" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Clinic</option><option>Adoption &amp; Community Events</option><option>Administrative Support</option><option>Other</option></select></label>
-                        <label className="text-sm font-medium">Event or shift name (optional)<input name="attendanceEvent" maxLength={150} placeholder="e.g., Fall adoption event" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs font-normal text-muted-foreground">For a named event or scheduled shift, enter its name so Cher can match your attendance to it. Leave blank for regular clinic or other volunteer work.</span></label>
-                        <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check In</button>
+                      <p className="mt-1 text-sm text-muted-foreground">Check in when you begin any in-person volunteer activity, including socializing animals, clinic work, and events. Check out when you finish; the portal records your time for coordinator review.</p>
+                      <form action={checkIn} className="mt-4 grid gap-4 md:grid-cols-2 md:items-end">
+                        <label className="text-sm font-medium">Volunteer activity<select required name="attendanceActivity" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select an activity</option>{volunteerActivities.map((activity) => <option key={activity}>{activity}</option>)}</select></label>
+                        {todayAcceptedEventShifts.length > 1 ? <label className="text-sm font-medium">Accepted event shift, if applicable<select name="attendanceInvitation" defaultValue="" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="">Select only if you’re attending one of these shifts</option>{todayAcceptedEventShifts.map((invitation) => <option key={invitation.id} value={invitation.id}>{[invitation.eventName, invitation.shift?.title].filter(Boolean).join(" · ") || "Scheduled event shift"}</option>)}</select><span className="mt-1 block text-xs font-normal text-muted-foreground">Leave blank when you’re here for another volunteer activity.</span></label> : todayAcceptedEventShifts.length === 1 ? <p className="rounded-xl bg-white p-3 text-sm text-muted-foreground">Accepted shift today: <strong className="text-foreground">{[todayAcceptedEventShifts[0].eventName, todayAcceptedEventShifts[0].shift?.title].filter(Boolean).join(" · ")}</strong>. We’ll attach it automatically if you select an event activity.</p> : <label className="text-sm font-medium">Event or shift name, if applicable<input name="attendanceEvent" maxLength={150} placeholder="e.g., Bark in the Park or Galena Living Windows" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs font-normal text-muted-foreground">Add a name for an event or scheduled shift. Leave blank for regular volunteer activities.</span></label>}
+                        <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white md:col-span-2 md:justify-self-start">Check In</button>
                       </form>
                     </>}
                   </div>}
                   <div className="border-t pt-5">
                     <h3 className="mb-4 font-semibold">Enter hours manually</h3>
-                    <p className="mb-4 text-sm text-muted-foreground">Use this for work you are reporting after the fact, remote tasks, or hours you could not record with check-in and check-out. Enter the date and total hours once. Do not submit the same time in both places. If you checked in but could not check out, contact Cher to correct that session before entering hours manually.</p>
+                    <p className="mb-4 text-sm text-muted-foreground">Use this for remote work, earlier volunteer time, or when you could not check in and out. Enter each period once. Do not enter time already recorded by check-in and check-out. If a check-in needs correction, contact Cher first.</p>
                   <form action={logHours} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label className="text-sm font-medium">
@@ -389,22 +417,10 @@ export default async function VolunteerPortalPage() {
                       Activity
                       <select required name="activity" className="mt-2 w-full rounded-xl border bg-white px-3 py-2">
                         <option value="">Select an activity</option>
-                        <option>Clinic</option>
-                        <option>Adoption & Community Events</option>
-                        <option>Host an Event or Fundraiser</option>
-                        <option>Transportation</option>
-                        <option>Gardening & Grounds</option>
-                        <option>Dog Socializing & Exercise</option>
-                        <option>Cat Socializing & Enrichment</option>
-                        <option>Pet Food Pantry</option>
-                        <option>Building Maintenance</option>
-                        <option>Photography</option>
-                        <option>Social Media & Content</option>
-                        <option>Administrative Support</option>
-                        <option>Fundraising & Event Support</option>
-                        <option>Other</option>
+                        {volunteerActivities.map((activity) => <option key={activity}>{activity}</option>)}
                       </select>
                     </label>
+                    <label className="block text-sm font-medium">Event or shift name, if applicable<input name="relatedEvent" maxLength={150} placeholder="e.g., Bark in the Park or Galena Living Windows" className="mt-2 w-full rounded-xl border bg-white px-3 py-2"/></label>
                     <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white shadow-sm hover:opacity-90" type="submit">
                       Save Hours
                     </button>

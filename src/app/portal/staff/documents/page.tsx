@@ -157,6 +157,10 @@ export default async function DocumentsManagementPage() {
           <p className="mt-4 max-w-3xl text-muted-foreground">
             Manage formal documents across intake, owner surrender, foster, adoption, volunteering, medical releases, donations, and other Safe Haven workflows from one shared record system.
           </p>
+          <div className="mt-4 max-w-4xl rounded-2xl border border-orange-200 bg-orange-50/60 p-4 text-sm leading-relaxed text-slate-700">
+            <strong className="text-slate-900">Volunteer waivers:</strong> Record routine volunteer waiver receipt and upload the signed copy in Volunteer Onboarding. That application is the source of truth, so do not create a duplicate waiver record here. Use this registry when another formal document needs its own status, dates, file, and workflow links. “Draft” means a record is being prepared; “Ready for Signature” or “Sent” means it is awaiting the signer.
+            <Link href="/portal/staff/onboarding" className="ml-1 font-semibold text-primary underline">Open Volunteer Onboarding</Link>
+          </div>
         </header>
 
         <section className="mb-8 grid gap-4 sm:grid-cols-3">

@@ -53,7 +53,8 @@ export default async function OnboardingPage({searchParams}:{searchParams:Promis
       availableSkills={skills}
      />
     </section>
-    <section className={card}><h2 className="text-xl font-bold">2. Signed volunteer waiver</h2><p className="mt-2 text-sm text-muted-foreground">Use Safe Haven’s approved waiver. Upload the signed copy here. This records the completed agreement; it does not sign on the volunteer’s behalf.</p>
+    <section className={card}><h2 className="text-xl font-bold">2. Signed volunteer waiver</h2><p className="mt-2 text-sm text-muted-foreground">Use Safe Haven’s approved waiver. Upload the signed copy here and record who signed and when. This is the source of truth for routine volunteer waivers, so a duplicate record in Documents & Agreements is not needed.</p>
+     <p className="mt-2 text-sm text-muted-foreground">For other formal documents that need separate tracking, use <Link href="/portal/staff/documents" className="font-semibold text-primary underline">Documents & Agreements</Link>.</p>
      {hasWaiver?<>
       <p role="status" className="my-4 rounded-xl border border-green-200 bg-green-50 p-4 text-sm">Signed waiver saved with this application.</p>
       <ul className="mb-4 space-y-2">{waiverFiles.map(file=><li key={file.id}><a className="text-sm font-semibold text-primary underline" href={file.url} target="_blank" rel="noopener noreferrer">{file.filename}</a></li>)}</ul>

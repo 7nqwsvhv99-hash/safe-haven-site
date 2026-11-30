@@ -35,6 +35,9 @@ export default async function AnnouncementsPage() {
     ["Title", "Audience", "Status", "Message", "Publish Date", "Expires", "Priority", "CTA Label", "CTA URL", "Display Order"],
     { sort: [{ field: "Display Order", direction: "asc" }] }
   );
+  const actualAnnouncements = records.filter((record) =>
+    asText(record.fields.Title).trim() && asText(record.fields.Message).trim() && asStrings(record.fields.Audience).length > 0
+  );
 
   async function createAnnouncement(formData: FormData) {
     "use server";
@@ -112,8 +115,8 @@ export default async function AnnouncementsPage() {
           </Link>
 
           <header className="mb-8">
-            <p className="mb-2 text-sm font-semibold uppercase tracking-[0.18em] text-primary">Operations</p>
-            <h1 className="text-4xl font-bold tracking-tight md:text-5xl">Announcements</h1>
+            <p className="mb-2 text-sm font-semibold uppercase tracking-[0.18em] text-primary">Staff Operations</p>
+            <h1 className="text-4xl font-bold tracking-tight md:text-5xl">Staff Announcements</h1>
             <p className="mt-3 max-w-3xl text-muted-foreground">
               Create and manage portal announcements for volunteers, clinic team members, staff, fosters, or everyone. Published announcements appear only during their active date range.
             </p>
@@ -127,7 +130,7 @@ export default async function AnnouncementsPage() {
               </div>
 
               <div className="space-y-4">
-                {records.length ? records.map((record) => {
+                {actualAnnouncements.length ? actualAnnouncements.map((record) => {
                   const currentAudiences = asStrings(record.fields.Audience);
                   const status = asText(record.fields.Status) || "Draft";
                   const priority = asText(record.fields.Priority) || "Normal";
@@ -199,12 +202,12 @@ export default async function AnnouncementsPage() {
                       </form>
                     </details>
                   );
-                }) : <p className="text-sm text-muted-foreground">No announcements have been created yet.</p>}
+                }) : <p className="text-sm text-muted-foreground">No staff announcements have been created yet.</p>}
               </div>
             </section>
 
             <section className="h-fit rounded-3xl border bg-white p-6 shadow-sm">
-              <h2 className="text-2xl font-bold">Create Announcement</h2>
+                <h2 className="text-2xl font-bold">Create Staff Announcement</h2>
               <p className="mt-2 text-sm text-muted-foreground">Start as a draft or publish immediately. Use an expiration date when the message should disappear automatically.</p>
 
               <form action={createAnnouncement} className="mt-5 space-y-4">
