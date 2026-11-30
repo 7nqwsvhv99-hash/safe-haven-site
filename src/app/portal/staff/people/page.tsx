@@ -22,13 +22,14 @@ export default async function PeoplePage({searchParams}:{searchParams:Promise<{q
   await requirePortalRole("Staff");
   const query=await searchParams;
 
-  const [people,contacts]=await Promise.all([
+  const [people,contacts,newsletterSubscribers]=await Promise.all([
     airtableList(TABLES.people,[
       "Display Name","First Name","Last Name","Organization Name","Email","Phone","Street Address","City","State","ZIP",
       "Preferred Contact","Relationship Types","Newsletter Status","Do Not Solicit","Relationship Notes",
       "Volunteers","Adoption Applications","Foster Applications","Owner Surrender Requests","Donors","Newsletter Subscribers","Last Reconciled"
     ],{sort:[{field:"Display Name",direction:"asc"}]}),
-    airtableList(TABLES.contactLog,["Person","Date / Time","Contact Method","Subject / Summary","Next Follow-Up Date","Follow-Up Status"],{sort:[{field:"Date / Time",direction:"desc"}]})
+    airtableList(TABLES.contactLog,["Person","Date / Time","Contact Method","Subject / Summary","Next Follow-Up Date","Follow-Up Status"],{sort:[{field:"Date / Time",direction:"desc"}]}),
+    airtableList(TABLES.newsletterSubscribers,["Email","Status"])
   ]);
 
   async function reconcile(formData:FormData){
@@ -133,7 +134,7 @@ export default async function PeoplePage({searchParams}:{searchParams:Promise<{q
     return (!q||hay.includes(q))&&(!query.relationship||relations.includes(query.relationship));
   });
   const multi=people.filter(r=>asStrings(r.fields["Relationship Types"]).length>1).length;
-  const newsletterOnly=people.filter(r=>{const x=asStrings(r.fields["Relationship Types"]);return x.length===1&&x[0]==="Newsletter Subscriber"}).length;
+  const newsletterCount=newsletterSubscribers.filter(r=>asText(r.fields.Status)==="Subscribed").length;
   const followups=contacts.filter(r=>isDue(r.fields["Next Follow-Up Date"])&&asText(r.fields["Follow-Up Status"])!=="Completed").length;
 
   return <main className="min-h-screen bg-slate-50"><div className="container-custom py-10 md:py-12">
@@ -141,7 +142,7 @@ export default async function PeoplePage({searchParams}:{searchParams:Promise<{q
     <header className="mb-8"><p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-primary">Relationship Management</p><h1 className="text-4xl font-bold tracking-tight md:text-5xl">People & Contacts</h1><p className="mt-4 max-w-3xl text-muted-foreground">One human-centered view across volunteering, foster care, adoption, donations, surrender requests, newsletter subscriptions, and staff contact history.</p></header>
 
     <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
-      ["People",people.length,UsersRound],["Multiple relationships",multi,GitMerge],["Newsletter only",newsletterOnly,Mail],["Contact follow-ups due",followups,ContactRound]
+      ["People",people.length,UsersRound],["Multiple relationships",multi,GitMerge],["Newsletter subscribers",newsletterCount,Mail],["Contact follow-ups due",followups,ContactRound]
     ].map(([label,count,Icon])=>{const I=Icon as typeof UsersRound;return <div key={String(label)} className="rounded-2xl border bg-white p-5 shadow-sm"><I className="mb-3 h-5 w-5 text-primary"/><p className="text-3xl font-bold">{String(count)}</p><p className="mt-1 text-sm text-muted-foreground">{String(label)}</p></div>})}</section>
 
     <section className="mb-8 rounded-3xl border bg-white p-6 shadow-sm"><div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"><div><h2 className="text-xl font-bold">Relationship Reconciliation</h2><p className="mt-1 text-sm text-muted-foreground">Matches records by email, links relationships, and fills missing profile details without overwriting existing staff-maintained values.</p></div><form action={reconcile}><button className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-semibold text-white"><RefreshCw className="h-4 w-4"/> Refresh Relationships</button></form></div></section>

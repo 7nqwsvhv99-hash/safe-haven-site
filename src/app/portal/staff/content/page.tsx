@@ -124,12 +124,13 @@ export default async function WebsiteContentManagementPage(){
   const scheduled=events.filter(r=>asText(r.fields["Event Status"])==="Draft"&&Date.parse(asText(r.fields["Scheduled Publish At"]))>now);
   const cancelled=events.filter(r=>asText(r.fields["Event Status"])==="Cancelled"&&Date.parse(asText(r.fields["Cancellation Notice Through"]))>=now);
   const publishedStories=testimonials.filter(r=>Boolean(r.fields["Approved for Website"])&&asText(r.fields["Website Permission"])==="Granted");
+  const actualPublicAnnouncements=announcements.filter(r=>asText(r.fields.Title).trim()&&asText(r.fields["Public Message"]).trim()&&asText(r.fields["Notice Type"]).trim());
   const announcementState=(row:{fields:Record<string,unknown>})=>getAnnouncementState(row.fields,now);
-  const liveAnnouncements=announcements.filter(r=>announcementState(r)==="Published");
-  const scheduledAnnouncements=announcements.filter(r=>announcementState(r)==="Scheduled");
-  const expiredAnnouncements=announcements.filter(r=>announcementState(r)==="Expired");
-  const draftAnnouncements=announcements.filter(r=>announcementState(r)==="Draft");
-  const archivedAnnouncements=announcements.filter(r=>["Cancelled","Unpublished","Needs schedule","Needs attention"].includes(announcementState(r)));
+  const liveAnnouncements=actualPublicAnnouncements.filter(r=>announcementState(r)==="Published");
+  const scheduledAnnouncements=actualPublicAnnouncements.filter(r=>announcementState(r)==="Scheduled");
+  const expiredAnnouncements=actualPublicAnnouncements.filter(r=>announcementState(r)==="Expired");
+  const draftAnnouncements=actualPublicAnnouncements.filter(r=>announcementState(r)==="Draft");
+  const archivedAnnouncements=actualPublicAnnouncements.filter(r=>["Cancelled","Unpublished","Needs schedule","Needs attention"].includes(announcementState(r)));
   const storyAnimals:StoryAnimalOption[]=animals.map(a=>({
     id:a.id,name:asText(a.fields["Pet Name"]),animalId:asText(a.fields["Animal ID"]),species:asText(a.fields.Species),
     sex:asText(a.fields.Sex),breed:asText(a.fields.Breed),color:asText(a.fields["Color / Markings"])
@@ -450,13 +451,17 @@ export default async function WebsiteContentManagementPage(){
       </form></details></div></details>
 
       <details name="public-content" className="rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-        <summary className="flex cursor-pointer list-none items-center gap-4"><Megaphone className="h-6 w-6 text-primary"/><div className="flex-1"><h2 className="text-2xl font-bold">Announcements</h2><p className="text-sm text-muted-foreground">{liveAnnouncements.length} live · {scheduledAnnouncements.length} scheduled · {draftAnnouncements.length} drafts · {expiredAnnouncements.length} expired · {archivedAnnouncements.length} archived</p></div><ChevronDown className="h-5 w-5"/></summary>
-        <div className="mt-5 space-y-4">
-          <details className="rounded-2xl border bg-slate-50 p-5">
-            <summary className="cursor-pointer font-semibold text-primary">+ Create announcement</summary>
-            <div className="mt-4"><AnnouncementForm action={saveAnnouncement} submitLabel="Save announcement">{announcementFormFields()}</AnnouncementForm></div>
-          </details>
-          {announcements.map(row=>{
+        <summary className="flex cursor-pointer list-none items-center gap-4"><Megaphone className="h-6 w-6 text-primary"/><div className="flex-1"><h2 className="text-2xl font-bold">Public Website Announcements</h2><p className="text-sm text-muted-foreground">{liveAnnouncements.length} live · {scheduledAnnouncements.length} scheduled · {draftAnnouncements.length} drafts · {expiredAnnouncements.length} expired · {archivedAnnouncements.length} archived</p></div><ChevronDown className="h-5 w-5"/></summary>
+        <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+          <section className="rounded-2xl border bg-slate-50 p-5">
+            <h3 className="text-lg font-bold">Create a public announcement on the website</h3>
+            <p className="mt-1 text-sm text-muted-foreground">This message is for website visitors. Use Staff Announcements for messages shown inside staff and volunteer portals.</p>
+            <div className="mt-4"><AnnouncementForm action={saveAnnouncement} submitLabel="Save public announcement">{announcementFormFields()}</AnnouncementForm></div>
+          </section>
+          <section className="rounded-2xl border bg-white p-5">
+            <h3 className="mb-4 text-lg font-bold">Existing public announcements</h3>
+            <div className="space-y-4">
+          {actualPublicAnnouncements.map(row=>{
             const status=announcementState(row),scheduledNotice=status==="Scheduled";
             return <details key={row.id} className="rounded-2xl border p-5">
               <summary className="cursor-pointer list-none"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">{asText(row.fields.Title)}</h3><p className="mt-1 text-sm text-muted-foreground">{asText(row.fields["Notice Type"])} · Starts {fmt(row.fields["Display Start"],true)} · {asText(row.fields.Priority)||"Normal"} priority</p></div><Status>{status}</Status></div></summary>
@@ -467,7 +472,9 @@ export default async function WebsiteContentManagementPage(){
               </div>
             </details>
           })}
-          {announcements.length===0&&<p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">No announcements yet. Create a notice to share it on the public website.</p>}
+          {actualPublicAnnouncements.length===0&&<p className="rounded-xl bg-slate-50 p-4 text-sm text-muted-foreground">No public website announcements have been created yet.</p>}
+            </div>
+          </section>
         </div>
       </details>
 

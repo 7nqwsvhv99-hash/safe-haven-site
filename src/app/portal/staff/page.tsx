@@ -147,12 +147,6 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
   ];
 
   const volunteerOperations = [
-    {
-      title: "Volunteer Opportunity Requests",
-      description: "Review requests from current volunteers who want to help in another area.",
-      href: "/portal/staff/volunteer-opportunities",
-      icon: ClipboardList,
-    },
     ...(context.canViewOnboarding
       ? [{
           title: "Volunteer Onboarding",
@@ -161,6 +155,12 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
           icon: UserCheck,
         }]
       : []),
+    {
+      title: "Volunteer Opportunity Requests",
+      description: "Review requests from current volunteers who want to help in another area.",
+      href: "/portal/staff/volunteer-opportunities",
+      icon: ClipboardList,
+    },
     ...(context.isAdministrator || context.roles.some((role) => ["Volunteer Coordinator", "Shelter Manager", "Executive Director"].includes(role))
       ? [{
           title: "Event Volunteer Shifts",
@@ -173,28 +173,16 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
 
   const operations = [
     {
-      title: "Shelter Inventory",
-      description: `${shelterInventory.length} active supplies · ${inventoryAttention} need attention · ${notCounted} awaiting initial count`,
-      href: "/portal/staff/inventory",
-      icon: Boxes,
-    },
-    {
-      title: "Current Needs",
-      description: `${data.needs.length} active needs · ${highPriorityNeeds} high priority`,
-      href: "/portal/staff/needs",
-      icon: ClipboardList,
-    },
-    {
-      title: "Announcements",
+      title: "Staff Announcements",
       description: "Create, publish, expire, and target portal announcements.",
       href: "/portal/staff/announcements",
       icon: Megaphone,
     },
     {
-      title: "Paid Event Reservations",
-      description: "Manage tickets, packages, reservations, and event payments.",
-      href: "/portal/staff/event-reservations",
-      icon: CalendarDays,
+      title: "Website & Content",
+      description: "Manage public events, website content, and public announcements.",
+      href: "/portal/staff/content",
+      icon: Globe2,
     },
     {
       title: "Internal Safe Haven Clinic Application",
@@ -203,14 +191,32 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
       icon: ClipboardPlus,
     },
     {
-      title: "Website & Content",
-      description: "Manage events and website content.",
-      href: "/portal/staff/content",
-      icon: Globe2,
+      title: "Paid Event Reservations",
+      description: "Manage tickets, packages, reservations, and event payments.",
+      href: "/portal/staff/event-reservations",
+      icon: CalendarDays,
+    },
+    {
+      title: "Current Needs",
+      description: `${data.needs.length} active needs · ${highPriorityNeeds} high priority`,
+      href: "/portal/staff/needs",
+      icon: ClipboardList,
+    },
+    {
+      title: "Shelter Inventory",
+      description: `${shelterInventory.length} active supplies · ${inventoryAttention} need attention · ${notCounted} awaiting initial count`,
+      href: "/portal/staff/inventory",
+      icon: Boxes,
     },
   ];
 
   const admin = [
+    {
+      title: "Reports & Dashboards",
+      description: "Open shelter reporting and operational dashboards.",
+      href: "/portal/staff/reports",
+      icon: BarChart3,
+    },
     {
       title: "People & Contacts",
       description: "See each person's complete relationship with Safe Haven.",
@@ -222,12 +228,6 @@ export default async function StaffPortalPage({searchParams}:{searchParams:Promi
       description: "Manage contracts, waivers, releases, receipts, and signed files.",
       href: "/portal/staff/documents",
       icon: FileText,
-    },
-    {
-      title: "Reports & Dashboards",
-      description: "Open shelter reporting and operational dashboards.",
-      href: "/portal/staff/reports",
-      icon: BarChart3,
     },
   ];
 
