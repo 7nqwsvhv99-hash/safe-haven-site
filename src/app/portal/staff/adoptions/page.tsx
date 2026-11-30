@@ -182,6 +182,9 @@ export default async function AdoptionManagementPage({
   const followUpsDue = applications.filter((record) =>
     ["Due", "Needs Attention"].includes(asText(record.fields["Follow-Up Status"]))
   );
+  const postAdoptionFollowUps = adoptions.filter(
+    (record) => asText(record.fields["Follow-Up Status"]) !== "Follow-Up Completed"
+  );
   const adoptedAnimals = new Set(adoptions.flatMap((record) => asStrings(record.fields.Animal)));
 
   async function updateApplication(formData: FormData) {
@@ -315,7 +318,7 @@ export default async function AdoptionManagementPage({
           </p>
         </header>
 
-        <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           {[
             ["Open applications", openApplications.length, ClipboardList],
             ["Approved", approvedApplications.length, BadgeCheck],
@@ -325,6 +328,9 @@ export default async function AdoptionManagementPage({
             const MetricIcon = Icon as typeof Heart;
             return <div key={String(label)} className="rounded-2xl border bg-white p-5 shadow-sm"><MetricIcon className="mb-3 h-5 w-5 text-primary"/><p className="text-3xl font-bold">{String(value)}</p><p className="mt-1 text-sm text-muted-foreground">{String(label)}</p></div>;
           })}
+          <a href="#post-adoption-follow-up" className="rounded-2xl border border-orange-200 bg-white p-5 shadow-sm transition hover:border-primary hover:shadow-md" aria-label={`Jump to post-adoption follow-up, ${postAdoptionFollowUps.length} open follow-ups`}>
+            <CalendarClock className="mb-3 h-5 w-5 text-primary"/><p className="text-3xl font-bold">{postAdoptionFollowUps.length}</p><p className="mt-1 text-sm text-muted-foreground">Post-Adoption Follow-Up</p><span className="mt-2 inline-block text-xs font-semibold text-primary">View follow-ups</span>
+          </a>
         </section>
 
         <section className="mb-8 rounded-3xl border bg-white p-6 shadow-sm">
@@ -400,7 +406,7 @@ export default async function AdoptionManagementPage({
               </form>
             </section>
 
-            <section className="rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+            <section id="post-adoption-follow-up" className="scroll-mt-32 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
               <div className="mb-5"><h2 className="text-2xl font-bold">Post-Adoption Follow-Up</h2><p className="mt-2 text-sm text-muted-foreground">Track adjustment, testimonials, website permission, and optional donations.</p></div>
               <div className="space-y-4">
                 {adoptions.slice(0,30).map((record)=>{
