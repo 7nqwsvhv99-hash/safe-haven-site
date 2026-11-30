@@ -363,17 +363,17 @@ export default async function VolunteerPortalPage() {
                       <form action={checkOut} className="mt-4"><button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check Out</button></form>
                     </> : <>
                       <h3 className="font-semibold">Check in for today</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">Use check-in when you start volunteering today, then check out when you finish. The portal records your actual time for coordinator review.</p>
+                      <p className="mt-1 text-sm text-muted-foreground">Use check-in and check-out for a volunteer shift you are doing today. Check in when you begin and check out when you finish; the portal calculates your time from those timestamps.</p>
                       <form action={checkIn} className="mt-4 grid gap-4 md:grid-cols-[1fr_1.5fr_auto] md:items-end">
                         <label className="text-sm font-medium">Activity<select name="attendanceActivity" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option>Clinic</option><option>Adoption &amp; Community Events</option><option>Administrative Support</option><option>Other</option></select></label>
-                        <label className="text-sm font-medium">Event or shift (optional)<input name="attendanceEvent" maxLength={150} placeholder="e.g., Fall adoption event" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs font-normal text-muted-foreground">Add the name of a scheduled event or shift so Cher can match your attendance. Leave blank for other volunteer time.</span></label>
+                        <label className="text-sm font-medium">Event or shift name (optional)<input name="attendanceEvent" maxLength={150} placeholder="e.g., Fall adoption event" className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5" /><span className="mt-1 block text-xs font-normal text-muted-foreground">For a named event or scheduled shift, enter its name so Cher can match your attendance to it. Leave blank for regular clinic or other volunteer work.</span></label>
                         <button className="rounded-full bg-primary px-5 py-2.5 font-semibold text-white">Check In</button>
                       </form>
                     </>}
                   </div>}
                   <div className="border-t pt-5">
                     <h3 className="mb-4 font-semibold">Enter hours manually</h3>
-                    <p className="mb-4 text-sm text-muted-foreground">Use this for earlier volunteer work, remote tasks, or time you couldn’t capture with check-in and check-out. Don’t enter the same hours in both places.</p>
+                    <p className="mb-4 text-sm text-muted-foreground">Use this for work you are reporting after the fact, remote tasks, or hours you could not record with check-in and check-out. Enter the date and total hours once. Do not submit the same time in both places. If you checked in but could not check out, contact Cher to correct that session before entering hours manually.</p>
                   <form action={logHours} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label className="text-sm font-medium">

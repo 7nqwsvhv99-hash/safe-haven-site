@@ -499,6 +499,17 @@ export default async function FosterManagementPage({
           </p>
         </header>
 
+            <section id="foster-attention" className="scroll-mt-36 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
+              <div className="mb-5"><h2 className="text-2xl font-bold">Foster Updates Requiring Attention</h2><p className="mt-2 text-sm text-muted-foreground">Health, behavior, supply, or placement concerns submitted by fosters or staff.</p></div>
+              <div className="space-y-4">
+                {unresolvedUpdates.map((update)=>{
+                  const updateAnimals=asStrings(update.fields.Animal).map((id)=>asText(animalById.get(id)?.fields["Pet Name"])).filter(Boolean);
+                  return <form key={update.id} action={resolveUpdate} className="rounded-2xl border border-amber-200 bg-amber-50 p-5"><input type="hidden" name="updateId" value={update.id}/><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{updateAnimals.join(", ")||"Foster update"} · {asText(update.fields["Update Type"])}</p><p className="mt-1 text-xs text-muted-foreground">{asText(update.fields["Submitted By"])} · {formatDate(update.fields["Submitted At"])}</p></div><Status value={asText(update.fields.Priority)||"Normal"}/></div><div className="mt-3 space-y-1 text-sm">{asText(update.fields["Health Concern"])&&<p><strong>Health:</strong> {asText(update.fields["Health Concern"])}</p>}{asText(update.fields["Behavior Concern"])&&<p><strong>Behavior:</strong> {asText(update.fields["Behavior Concern"])}</p>}{asText(update.fields["Supply Need"])&&<p><strong>Supply:</strong> {asText(update.fields["Supply Need"])}</p>}{Boolean(update.fields["Unable to Continue Placement"])&&<p className="font-semibold">Foster reports they may be unable to continue placement.</p>}</div><label className="mt-4 block text-sm font-medium">Response to foster<textarea name="staffResponse" rows={2} defaultValue={asText(update.fields["Staff Response"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"/></label><label className="mt-3 block text-sm font-medium">Internal notes<textarea name="internalNotes" rows={2} defaultValue={asText(update.fields["Internal Notes"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"/></label><div className="mt-3 flex flex-col gap-3 sm:flex-row"><select name="resolutionStatus" defaultValue={asText(update.fields["Resolution Status"])||"New"} className="rounded-xl border bg-white px-3 py-2.5">{["New","In Review","Waiting on Foster","Resolved","Closed"].map((value)=><option key={value}>{value}</option>)}</select><button className="rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary">Save Resolution</button></div></form>;
+                })}
+                {!unresolvedUpdates.length&&<p className="text-sm text-muted-foreground">No foster updates currently require staff attention.</p>}
+              </div>
+            </section>
+
         <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
             ["Active placements", activePlacements.length, Home],
@@ -630,16 +641,7 @@ export default async function FosterManagementPage({
               </form>
             </section>
 
-            <section id="foster-attention" className="scroll-mt-36 rounded-3xl border bg-white p-6 shadow-sm md:p-8">
-              <div className="mb-5"><h2 className="text-2xl font-bold">Foster Updates Requiring Attention</h2><p className="mt-2 text-sm text-muted-foreground">Health, behavior, supply, or placement concerns submitted by fosters or staff.</p></div>
-              <div className="space-y-4">
-                {unresolvedUpdates.map((update)=>{
-                  const updateAnimals=asStrings(update.fields.Animal).map((id)=>asText(animalById.get(id)?.fields["Pet Name"])).filter(Boolean);
-                  return <form key={update.id} action={resolveUpdate} className="rounded-2xl border border-amber-200 bg-amber-50 p-5"><input type="hidden" name="updateId" value={update.id}/><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold">{updateAnimals.join(", ")||"Foster update"} · {asText(update.fields["Update Type"])}</p><p className="mt-1 text-xs text-muted-foreground">{asText(update.fields["Submitted By"])} · {formatDate(update.fields["Submitted At"])}</p></div><Status value={asText(update.fields.Priority)||"Normal"}/></div><div className="mt-3 space-y-1 text-sm">{asText(update.fields["Health Concern"])&&<p><strong>Health:</strong> {asText(update.fields["Health Concern"])}</p>}{asText(update.fields["Behavior Concern"])&&<p><strong>Behavior:</strong> {asText(update.fields["Behavior Concern"])}</p>}{asText(update.fields["Supply Need"])&&<p><strong>Supply:</strong> {asText(update.fields["Supply Need"])}</p>}{Boolean(update.fields["Unable to Continue Placement"])&&<p className="font-semibold">Foster reports they may be unable to continue placement.</p>}</div><label className="mt-4 block text-sm font-medium">Response to foster<textarea name="staffResponse" rows={2} defaultValue={asText(update.fields["Staff Response"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"/></label><label className="mt-3 block text-sm font-medium">Internal notes<textarea name="internalNotes" rows={2} defaultValue={asText(update.fields["Internal Notes"])} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"/></label><div className="mt-3 flex flex-col gap-3 sm:flex-row"><select name="resolutionStatus" defaultValue={asText(update.fields["Resolution Status"])||"New"} className="rounded-xl border bg-white px-3 py-2.5">{["New","In Review","Waiting on Foster","Resolved","Closed"].map((value)=><option key={value}>{value}</option>)}</select><button className="rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary">Save Resolution</button></div></form>;
-                })}
-                {!unresolvedUpdates.length&&<p className="text-sm text-muted-foreground">No foster updates currently require staff attention.</p>}
-              </div>
-            </section>
+
           </div>
         </div>
       </div>
