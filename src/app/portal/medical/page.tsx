@@ -11,6 +11,7 @@ import {
 } from "@/lib/portal";
 import { loadClinicDayMedicalNotes } from "@/lib/clinicday-medical-notes";
 import { LabResultFields } from "@/components/portal/medical/lab-result-fields";
+import { AnimalRecordPicker } from "@/components/portal/medical/animal-record-picker";
 
 function formatDateTime(value: string) {
   if (!value) return "Date not recorded";
@@ -334,13 +335,9 @@ export default async function MedicalPortalPage({
             {visiblePendingReview.length ? <div className="space-y-4">{visiblePendingReview.map((record) => <div key={record.id}><MedicalRecordCard record={record} />{(context.roles.includes("Medical") || context.isAdministrator) && <form action={updateReviewStatus} className="mt-2 flex flex-wrap gap-2 pl-2"><input type="hidden" name="recordId" value={record.id} />{(["Reviewed", "Follow-Up Needed", "Resolved"] as const).map((status) => <button key={status} name="status" value={status} className="rounded-full border bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">{status}</button>)}</form>}</div>)}</div> : <p className="text-muted-foreground">No animals are currently awaiting veterinary review.</p>}
           </section>
 
-          <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border bg-white p-4 shadow-sm">
-            {reviewOnly && <input type="hidden" name="view" value="review" />}
-            <label className="min-w-56 flex-1 text-sm font-medium">Select an animal to review or record care
-              <select name="animalId" required defaultValue={selectedAnimalId} className="mt-2 w-full rounded-xl border bg-white px-3 py-2.5"><option value="" disabled>Select an animal</option>{activeAnimals.map((animal) => <option key={animal.id} value={animal.id}>{animal.name}{animal.animalId ? ` · ${animal.animalId}` : ""}</option>)}</select>
-            </label>
-            <button className="rounded-full border bg-white px-5 py-2.5 font-semibold hover:bg-slate-100">Open animal record</button>
-          </form>
+          <div className="mb-6">
+            <AnimalRecordPicker animals={activeAnimals} selectedAnimalId={selectedAnimalId} reviewOnly={reviewOnly} />
+          </div>
 
           <div className="space-y-6">
             {!reviewOnly && <div className="space-y-6">
