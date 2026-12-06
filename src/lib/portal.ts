@@ -877,7 +877,7 @@ export async function getClinicPortalData(email: string) {
         current: asNumber(record.fields["Current Quantity"]),
         reorderPoint: asNumber(record.fields["Reorder Point"]),
         target: asNumber(record.fields["Target Quantity"]),
-        suggestedReorder: asNumber(record.fields["Recommended Reorder Quantity"]) ?? asNumber(record.fields["Suggested Reorder Quantity"]),
+        suggestedReorder: asNumber(record.fields["Recommended Reorder Quantity"]),
         lastCountedAt: safeDate(record.fields["Last Counted At"]),
         lastCountedBy: asText(record.fields["Last Counted By"]),
         vendor: asText(record.fields["Preferred Vendor"]),
