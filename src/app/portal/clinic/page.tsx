@@ -579,10 +579,10 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                             <div key={item.id} className="rounded-xl bg-white p-3">
                               <div className="flex items-start justify-between gap-3">
                                 <div>
-                                  <p className="font-semibold">{item.name}</p>
+                                  <p className="font-semibold">{item.name}</p>{item.category === "Controlled Drugs" && <div className="mt-1 text-xs text-muted-foreground">{item.drugSyncAt ? <><p>Unopened reserve: {item.current ?? "—"} bottles</p><p>Opened: {item.drugOpened ?? 0} bottles · {item.drugOpenedVolume ?? "—"} mL remaining</p><p>Total recorded volume: {item.drugTotalVolume ?? "—"} mL</p><p>ClinicDay sync: {new Date(item.drugSyncAt).toLocaleString("en-US",{timeZone:"America/Chicago"})} CT</p>{Date.now()-new Date(item.drugSyncAt).getTime()>45*60*1000&&<p className="font-semibold text-orange-700">Sync delayed. Verify in ClinicDay before ordering.</p>}</> : <p className="font-semibold text-orange-700">Awaiting ClinicDay synchronization</p>}</div>}
                                   <p className="mt-1 text-xs text-muted-foreground">{item.status || "No status"}{item.reorderStatus ? ` · Reorder ${item.reorderStatus.toLowerCase()}` : ""}</p>
                                 </div>
-                                <span className="text-sm font-bold">{item.current ?? "—"}</span>
+                                <span className="text-sm font-bold">{item.category === "Controlled Drugs" && !item.drugSyncAt ? "—" : (item.current ?? "—")}</span>
                               </div>
                               <p className="mt-2 text-xs text-muted-foreground">Recommended reorder: {item.status === "Not Counted" ? "Count required" : (item.suggestedReorder ?? 0)} {item.unit || ""}</p>
                               <div className="mt-3 flex flex-wrap items-end gap-2 border-t pt-3">
@@ -652,7 +652,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                               >
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div>
-                            <p className="font-semibold">{item.name}</p>
+                            <p className="font-semibold">{item.name}</p>{item.category === "Controlled Drugs" && <div className="mt-1 text-xs text-muted-foreground">{item.drugSyncAt ? <><p>Unopened reserve: {item.current ?? "—"} bottles</p><p>Opened: {item.drugOpened ?? 0} bottles · {item.drugOpenedVolume ?? "—"} mL remaining</p><p>Total recorded volume: {item.drugTotalVolume ?? "—"} mL</p><p>ClinicDay sync: {new Date(item.drugSyncAt).toLocaleString("en-US",{timeZone:"America/Chicago"})} CT</p>{Date.now()-new Date(item.drugSyncAt).getTime()>45*60*1000&&<p className="font-semibold text-orange-700">Sync delayed. Verify in ClinicDay before ordering.</p>}</> : <p className="font-semibold text-orange-700">Awaiting ClinicDay synchronization</p>}</div>}
                             {item.unit && <p className="text-xs text-muted-foreground">Unit: {item.unit}</p>}
                             {item.lastCountedAt && <p className="mt-1 text-xs text-muted-foreground">Last counted {formatDate(item.lastCountedAt)}{item.lastCountedBy ? ` by ${item.lastCountedBy}` : ""}</p>}
                             <p className={`mt-1 text-xs font-semibold ${lowStock || reorderActive ? "text-primary" : "text-muted-foreground"}`}>
@@ -661,7 +661,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                             {item.reorderReason && reorderActive && <p className="mt-1 text-xs text-muted-foreground">{item.reorderReason}</p>}
                           </div>
                           <div className="text-left sm:text-right">
-                            <p className="text-lg font-bold">{item.current ?? "—"}</p>
+                            <p className="text-lg font-bold">{item.category === "Controlled Drugs" && !item.drugSyncAt ? "—" : (item.current ?? "—")}</p>
                             <p className="text-xs text-muted-foreground">Reorder at {item.reorderPoint ?? "—"} · Target {item.target ?? "—"} · Recommend {item.status === "Not Counted" ? "Count required" : (item.suggestedReorder ?? 0)}</p>
                           </div>
                         </div>
