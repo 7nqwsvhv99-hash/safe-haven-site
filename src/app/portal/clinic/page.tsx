@@ -8,19 +8,30 @@ import { VeterinarianDateForm } from "./veterinarian-date-form";
 import { TrainingResourceSections } from "./training-resource-sections";
 import { ClinicShiftNoteForm } from "./clinic-shift-note-form";
 import { InventoryCount } from "./inventory-count";
+import { PurchasingContactFields } from "./purchasing-contact-fields";
 import { InventorySearch } from "./inventory-search";
 import { requirePortalRole, getClinicPortalData, airtableCreate, airtableUpdate, airtableList, airtableDelete, TABLES } from "@/lib/portal";
 
 
 const CLINIC_CATEGORIES = ["Surgery & Sterilization","Surgical Instruments","Anesthesia & Airway","Medications","Controlled Drugs","Vaccines, Diagnostics & Preventive Care","Recovery & Patient Care","Cleaning & PPE","General & Administrative Supplies"];
-function inventoryConfig(form: FormData) {
+type PurchasingContact = {id:string;name:string;email:string;scope:string;isDefault:boolean};
+async function purchasingContacts(): Promise<PurchasingContact[]> {
+  const rows=await airtableList("tblfCUFrkkIZcGQlg",["Name","Email","Active","Purchasing Scope","Default"]);
+  return rows.filter(r=>r.fields.Active && typeof r.fields.Name==="string" && typeof r.fields.Email==="string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.fields.Email) && ["General Clinic","Controlled Drugs"].includes(String(r.fields["Purchasing Scope"]))).map(r=>({id:r.id,name:String(r.fields.Name),email:String(r.fields.Email),scope:String(r.fields["Purchasing Scope"]),isDefault:Boolean(r.fields.Default)}));
+}
+async function inventoryConfig(form: FormData) {
   const category = formText(form, "category");
   const point = optionalNumber(form, "reorderPoint");
   const target = optionalNumber(form, "targetQuantity");
   if (!CLINIC_CATEGORIES.includes(category)) throw new Error("Select a clinic category.");
   if (point === undefined || target === undefined || point < 0 || target < 0 || (target === 0 ? point !== 0 : point >= target)) throw new Error("Reorder point must be below target, or both must be zero.");
-  const controlled = category === "Controlled Drugs";
-  return {Category: category, "Reorder Point": point, "Target Quantity": target, "Responsible Person": controlled ? "Dulce Coulson" : "Sam Smith", "Responsible Email": controlled ? "dulcecoulson@yahoo.com" : "sa7smith@msn.com"};
+  const scope=category==="Controlled Drugs"?"Controlled Drugs":"General Clinic";
+  const eligible=(await purchasingContacts()).filter(p=>p.scope===scope);
+  const selected=formText(form,"purchasingContact");
+  const defaults=eligible.filter(p=>p.isDefault);
+  const person=selected?eligible.find(p=>p.id===selected):(defaults.length===1?defaults[0]:undefined);
+  if(!person)throw new Error("Select an authorized purchasing contact for this category.");
+  return {Category: category, "Reorder Point": point, "Target Quantity": target, "Responsible Person": person.name, "Responsible Email": person.email};
 }
 
 function formatClinicTime(value: string) {
@@ -102,6 +113,8 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
   const section = !allowedSections.has(requestedSection) || (requestedSection === "inventory" && !showClinicInventory)
     ? "dates"
     : requestedSection;
+
+  const contacts = section === "inventory" ? await purchasingContacts() : [];
 
   async function submitVeterinarianPreference(formData: FormData) {
     "use server";
@@ -293,7 +306,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     const itemName = formText(formData, "itemName");
     if (!itemName) return;
 
-    const config = inventoryConfig(formData);
+    const config = await inventoryConfig(formData);
     const initialRaw = formText(formData, "initialCount");
     const initial = optionalNumber(formData, "initialCount");
     if (initialRaw && (initial === undefined || initial < 0)) throw new Error("Enter a nonnegative initial count.");
@@ -301,7 +314,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     const created = await airtableCreate(TABLES.inventory, {
       "Item Name": itemName,
       Area: "Clinic",
-      ...inventoryConfig(formData),
+      ...config,
       "Unit of Measure": formText(formData, "unit"),
       "Preferred Vendor": formText(formData, "vendor"),
       "Purchase URL": formText(formData, "purchaseUrl"),
@@ -335,7 +348,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     try {
       await airtableUpdate(TABLES.inventory, itemId, {
         "Item Name": itemName,
-        ...inventoryConfig(formData),
+        ...await inventoryConfig(formData),
         "Unit of Measure": formText(formData, "unit"),
         "Preferred Vendor": formText(formData, "vendor"),
         "Purchase URL": formText(formData, "purchaseUrl"),
@@ -563,9 +576,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                   <summary className="cursor-pointer font-semibold text-primary">+ Add a supply</summary>
                   <form action={addClinicInventoryItem} className="mt-4 grid gap-3 sm:grid-cols-2">
                     <label className="text-xs font-medium">Supply name<input name="itemName" required placeholder="e.g. Sterile gauze sponges" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                    <label className="text-xs font-medium">Category<select name="category" defaultValue="Surgery & Sterilization" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
-                      {CLINIC_CATEGORIES.map((category)=><option key={category}>{category}</option>)}
-                    </select></label>
+                    <PurchasingContactFields categories={CLINIC_CATEGORIES} contacts={contacts} initialCategory="Surgery & Sterilization" />
                     <label className="text-xs font-medium">Unit of measure<input name="unit" placeholder="e.g. box, dose, each" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <div className="grid grid-cols-2 gap-3">
                       <label className="text-xs font-medium">Reorder point<input name="reorderPoint" required type="number" min="0" step="0.01" placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
@@ -600,6 +611,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                                 </div>
                                 <span className="text-sm font-bold">{item.category === "Controlled Drugs" && !item.drugSyncAt ? "—" : (item.current ?? "—")}</span>
                               </div>
+                              <p className="mt-2 text-xs text-muted-foreground">Responsible for ordering: {item.responsiblePerson || "Not assigned"} · {item.responsibleEmail || "No email"}</p>
                               <p className="mt-2 text-xs text-muted-foreground">Recommended reorder: {item.status === "Not Counted" ? "Count required" : (item.suggestedReorder ?? 0)} {item.unit || ""}</p>
                               <div className="mt-3 flex flex-wrap items-end gap-2 border-t pt-3">
                                 <InventoryCount action={saveInventoryCount} itemId={item.id} count={item.status === "Not Counted" ? null : item.current} disabled={!canManageClinicInventory || item.category === "Controlled Drugs"} />
@@ -674,6 +686,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                           <div>
                             <p className="font-semibold">{item.name}</p>{item.category === "Controlled Drugs" && <div className="mt-1 text-xs text-muted-foreground">{item.drugSyncAt ? <><p>Unopened reserve: {item.current ?? "—"} bottles</p><p>Opened: {item.drugOpened ?? 0} bottles · {item.drugOpenedVolume ?? "—"} mL remaining</p><p>Total recorded volume: {item.drugTotalVolume ?? "—"} mL</p><p>ClinicDay sync: {new Date(item.drugSyncAt).toLocaleString("en-US",{timeZone:"America/Chicago"})} CT</p>{Date.now()-new Date(item.drugSyncAt).getTime()>30*60*60*1000&&<p className="font-semibold text-orange-700">Sync delayed. Verify in ClinicDay before ordering.</p>}</> : <p className="font-semibold text-orange-700">Awaiting ClinicDay synchronization</p>}</div>}
                             {item.unit && <p className="text-xs text-muted-foreground">Unit: {item.unit}</p>}
+                            <p className="text-xs text-muted-foreground">Responsible for ordering: {item.responsiblePerson || "Not assigned"} · {item.responsibleEmail || "No email"}</p>
                             {item.lastCountedAt && <p className="mt-1 text-xs text-muted-foreground">Last counted {formatDate(item.lastCountedAt)}{item.lastCountedBy ? ` by ${item.lastCountedBy}` : ""}</p>}
                             <p className={`mt-1 text-xs font-semibold ${lowStock || reorderActive ? "text-primary" : "text-muted-foreground"}`}>
                               {reorderActive ? `Reorder ${item.reorderStatus.toLowerCase()}` : (item.status || "No status")}
@@ -735,9 +748,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                           }>
                               <input type="hidden" name="itemId" value={item.id} />
                               <label className="text-xs font-medium">Supply name<input name="itemName" required defaultValue={item.name} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                              <label className="text-xs font-medium">Category<select name="category" defaultValue={item.category || "Uncategorized"} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
-                                {CLINIC_CATEGORIES.map((category)=><option key={category}>{category}</option>)}
-                              </select></label>
+                              <PurchasingContactFields key={`${item.id}:${item.category}:${item.responsibleEmail}`} categories={CLINIC_CATEGORIES} contacts={contacts} initialCategory={item.category} initialEmail={item.responsibleEmail} />
                               <label className="text-xs font-medium">Unit of measure<input name="unit" defaultValue={item.unit} placeholder="e.g. box, dose, each" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <div className="grid grid-cols-2 gap-3">
                                 <label className="text-xs font-medium">Reorder point<input name="reorderPoint" required type="number" min="0" step="0.01" defaultValue={item.reorderPoint ?? ""} placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
