@@ -318,7 +318,6 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
       "Unit of Measure": formText(formData, "unit"),
       "Preferred Vendor": formText(formData, "vendor"),
       "Purchase URL": formText(formData, "purchaseUrl"),
-      ...(optionalNumber(formData, "unitCost") !== undefined ? { "Typical Unit Cost": optionalNumber(formData, "unitCost") } : {}),
       "Track Lot / Expiration": formData.get("trackLot") === "on",
         "Suspend Automatic Reorder": formData.get("suspendReorder") === "on",
       Notes: formText(formData, "notes"),
@@ -352,7 +351,6 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
         "Unit of Measure": formText(formData, "unit"),
         "Preferred Vendor": formText(formData, "vendor"),
         "Purchase URL": formText(formData, "purchaseUrl"),
-        "Typical Unit Cost": optionalNumber(formData, "unitCost") ?? null,
         "Track Lot / Expiration": formData.get("trackLot") === "on",
         "Suspend Automatic Reorder": formData.get("suspendReorder") === "on",
         Notes: formText(formData, "notes"),
@@ -585,7 +583,6 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                     <label className="text-xs font-medium">Current count (optional)<input name="initialCount" type="number" min="0" step="0.01" placeholder="Blank if unknown; 0 if none" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="text-xs font-medium">Preferred vendor<input name="vendor" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="text-xs font-medium">Purchase URL<input name="purchaseUrl" type="url" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                    <label className="text-xs font-medium">Typical unit cost<input name="unitCost" type="number" min="0" step="0.01" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="flex items-center gap-2 text-sm"><input name="trackLot" type="checkbox" /> Track lot / expiration</label>
                     <label className="flex items-center gap-2 text-sm"><input name="suspendReorder" type="checkbox" /> Suspend automatic reorder (uncheck to resume)</label>
                     <label className="text-xs font-medium sm:col-span-2">Notes<textarea name="notes" rows={2} placeholder="Optional notes about this supply" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
@@ -762,7 +759,6 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                               </div>
                               <label className="text-xs font-medium">Preferred vendor<input name="vendor" defaultValue={item.vendor} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <label className="text-xs font-medium">Purchase URL<input name="purchaseUrl" type="url" defaultValue={item.purchaseUrl} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                              <label className="text-xs font-medium">Typical unit cost<input name="unitCost" type="number" min="0" step="0.01" defaultValue={item.unitCost ?? ""} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <label className="flex items-center gap-2 text-sm"><input name="trackLot" type="checkbox" defaultChecked={item.trackLotExpiration} /> Track lot / expiration</label>
                     <label className="flex items-center gap-2 text-sm"><input name="suspendReorder" type="checkbox" defaultChecked={item.reorderSuspended} /> Suspend automatic reorder</label>
                               <label className="flex items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked /> Active</label>
