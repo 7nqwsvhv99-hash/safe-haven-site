@@ -10,7 +10,6 @@ import { ClinicShiftNoteForm } from "./clinic-shift-note-form";
 import { InventoryCount } from "./inventory-count";
 import { PurchasingContactFields } from "./purchasing-contact-fields";
 import { InventoryActions } from "./inventory-actions";
-import { InventorySearch } from "./inventory-search";
 import { requirePortalRole, getClinicPortalData, airtableCreate, airtableUpdate, airtableList, airtableDelete, TABLES } from "@/lib/portal";
 
 
@@ -600,7 +599,6 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
               ) : null} />
               {data.inventory.length ? (
                 <>
-                  <InventorySearch />
                   {data.inventory.some((item) => (item.status === "Not Counted" || (!item.reorderSuspended && (item.suggestedReorder ?? 0) > 0 && ["Low Stock","Out of Stock"].includes(item.status))) || ["Requested","Ordered"].includes(item.reorderStatus)) && (
                     <details open data-clinic-inventory-attention className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                       <summary className="cursor-pointer font-bold text-amber-950">Needs Attention</summary>
