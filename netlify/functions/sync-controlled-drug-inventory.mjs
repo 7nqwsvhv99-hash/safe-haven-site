@@ -87,4 +87,4 @@ export async function syncControlledDrugInventory(){
  return {ok:true,items:snapshots.length};
 }
 export default async ()=>{await syncControlledDrugInventory();};
-export const config={schedule:'*/15 * * * *'};
+export const config={schedule:'0 11 * * *'};
