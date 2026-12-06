@@ -84,7 +84,7 @@ export function InventorySearch() {
   }, [query]);
 
   return (
-    <div className="mb-5">
+    <div className="min-w-0">
       <label htmlFor="clinic-inventory-search" className="sr-only">
         Search clinic inventory
       </label>
@@ -100,7 +100,7 @@ export function InventorySearch() {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search inventory"
           autoComplete="off"
-          className="w-full rounded-2xl border bg-white py-3 pl-10 pr-11 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
+          className="w-full rounded-full border bg-white py-2.5 pl-10 pr-11 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
         />
         {query && (
           <button
