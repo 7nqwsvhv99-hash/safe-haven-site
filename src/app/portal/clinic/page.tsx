@@ -9,6 +9,7 @@ import { TrainingResourceSections } from "./training-resource-sections";
 import { ClinicShiftNoteForm } from "./clinic-shift-note-form";
 import { InventoryCount } from "./inventory-count";
 import { PurchasingContactFields } from "./purchasing-contact-fields";
+import { InventoryActions } from "./inventory-actions";
 import { InventorySearch } from "./inventory-search";
 import { requirePortalRole, getClinicPortalData, airtableCreate, airtableUpdate, airtableList, airtableDelete, TABLES } from "@/lib/portal";
 
@@ -569,10 +570,8 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
               <section className="mt-4 rounded-3xl border bg-white p-7 shadow-sm">
                 <p className="mb-5 text-sm text-muted-foreground">Update physical counts, add supplies, edit item details, and request reorders from the clinic portal.</p>
             
-              {canManageClinicInventory && (
-                <details className="mb-5 rounded-2xl border border-primary/20 bg-primary/5 p-4">
-                  <summary className="cursor-pointer font-semibold text-primary">+ Add a supply</summary>
-                  <form action={addClinicInventoryItem} className="mt-4 grid gap-3 sm:grid-cols-2">
+              <InventoryActions addSupply={canManageClinicInventory ? (
+                <form action={addClinicInventoryItem} className="mt-4 grid gap-3 sm:grid-cols-2">
                     <label className="text-xs font-medium">Supply name<input name="itemName" required placeholder="e.g. Sterile gauze sponges" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <PurchasingContactFields categories={CLINIC_CATEGORIES} contacts={contacts} initialCategory="Surgery & Sterilization" />
                     <label className="text-xs font-medium">Unit of measure<input name="unit" placeholder="e.g. box, dose, each" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
@@ -588,8 +587,17 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                     <label className="text-xs font-medium sm:col-span-2">Notes<textarea name="notes" rows={2} placeholder="Optional notes about this supply" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <button className="w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white sm:col-span-2">Add supply</button>
                   </form>
-                </details>
-              )}
+              ) : null} quickCount={data.inventory.length ? (
+                <div className="border-t p-4">
+                      <p className="mb-4 text-sm text-muted-foreground">Use this compact view for a physical count. Counts save automatically when you leave the field or press Enter.</p>
+                      <div className="space-y-2">
+                        {data.inventory.map((item) => (
+                          <div key={item.id} className="grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-[1fr_auto]"><div><p className="font-medium">{item.name}</p><p className="text-xs text-muted-foreground">{item.category}</p></div><InventoryCount action={saveInventoryCount} itemId={item.id} count={item.status === "Not Counted" ? null : item.current} disabled={!canManageClinicInventory || item.category === "Controlled Drugs"} /></div>
+                        ))}
+                      </div>
+                    </div>
+                  
+              ) : null} />
               {data.inventory.length ? (
                 <>
                   <InventorySearch />
@@ -653,17 +661,6 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                       </div>
                     </details>
                   )}
-                  <details data-clinic-inventory-quick-count className="mb-5 rounded-2xl border bg-white">
-                    <summary className="cursor-pointer px-4 py-4 font-semibold text-primary">Quick Count</summary>
-                    <div className="border-t p-4">
-                      <p className="mb-4 text-sm text-muted-foreground">Use this compact view for a physical count. Counts save automatically when you leave the field or press Enter.</p>
-                      <div className="space-y-2">
-                        {data.inventory.map((item) => (
-                          <div key={item.id} className="grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-[1fr_auto]"><div><p className="font-medium">{item.name}</p><p className="text-xs text-muted-foreground">{item.category}</p></div><InventoryCount action={saveInventoryCount} itemId={item.id} count={item.status === "Not Counted" ? null : item.current} disabled={!canManageClinicInventory || item.category === "Controlled Drugs"} /></div>
-                        ))}
-                      </div>
-                    </div>
-                  </details>
                   <div className="space-y-3">
                   {CLINIC_CATEGORIES.map((category) => {
                     const categoryItems = data.inventory.filter((item) => (item.category || "Uncategorized") === category);

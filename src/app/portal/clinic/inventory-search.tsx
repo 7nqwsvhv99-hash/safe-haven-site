@@ -10,8 +10,9 @@ export function InventorySearch() {
   const priorPanels = useRef<Map<HTMLDetailsElement, boolean> | null>(null);
   useEffect(() => {
     const normalized = query.trim().toLowerCase();
-    const panels = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-clinic-inventory-attention], [data-clinic-inventory-quick-count]"));
+    const panels = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-clinic-inventory-attention]"));
     if (normalized && !priorPanels.current) {
+      document.dispatchEvent(new Event("clinic-inventory-search-start"));
       priorPanels.current = new Map(panels.map(panel => [panel, panel.open]));
       panels.forEach(panel => { panel.open = false; });
     } else if (!normalized && priorPanels.current) {
