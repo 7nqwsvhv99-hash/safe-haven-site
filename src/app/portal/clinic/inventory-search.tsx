@@ -1,11 +1,24 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function InventorySearch() {
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
+
+  const priorPanels = useRef<Map<HTMLDetailsElement, boolean> | null>(null);
+  useEffect(() => {
+    const normalized = query.trim().toLowerCase();
+    const panels = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-clinic-inventory-attention], [data-clinic-inventory-quick-count]"));
+    if (normalized && !priorPanels.current) {
+      priorPanels.current = new Map(panels.map(panel => [panel, panel.open]));
+      panels.forEach(panel => { panel.open = false; });
+    } else if (!normalized && priorPanels.current) {
+      priorPanels.current.forEach((wasOpen, panel) => { if (panel.isConnected) panel.open = wasOpen; });
+      priorPanels.current = null;
+    }
+  }, [query]);
 
   useEffect(() => {
     const normalized = query.trim().toLowerCase();
@@ -31,6 +44,9 @@ export function InventorySearch() {
       const hasMatch = groupItems.some((item) => !item.hidden);
 
       group.hidden = normalized ? !hasMatch : false;
+
+      if (normalized) group.removeAttribute("name");
+      else group.setAttribute("name", "clinic-inventory-categories");
 
       if (normalized && hasMatch) {
         if (!group.open) {
@@ -96,7 +112,10 @@ export function InventorySearch() {
           </button>
         )}
       </div>
-      {query && visibleCount === 0 && (
+      {query.trim() && visibleCount !== null && visibleCount > 0 && (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">{visibleCount} matching {visibleCount === 1 ? "item" : "items"}</p>
+      )}
+      {query.trim() && visibleCount === 0 && (
         <p className="mt-3 text-sm text-muted-foreground">
           No inventory items match “{query}”.
         </p>
