@@ -567,7 +567,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
 
             {section === "inventory" && showClinicInventory && (
               <section className="mt-4 rounded-3xl border bg-white p-7 shadow-sm">
-                <p className="mb-5 text-sm text-muted-foreground">Update physical counts, add supplies, edit item details, and request reorders from the clinic portal.</p>
+                
             
               {canManageClinicInventory && (
                 <details className="mb-5 rounded-2xl border border-primary/20 bg-primary/5 p-4">
