@@ -611,7 +611,13 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                                 </div>
                                 <span className="text-sm font-bold">{item.category === "Controlled Drugs" && !item.drugSyncAt ? "—" : (item.current ?? "—")}</span>
                               </div>
-                              <p className="mt-2 text-xs text-muted-foreground">Responsible for ordering: {item.responsiblePerson || "Not assigned"} · {item.responsibleEmail || "No email"}</p>
+                              <details className="mt-2 text-xs text-muted-foreground">
+                                <summary className="w-fit cursor-pointer font-medium">Responsible for ordering</summary>
+                                <div className="mt-1 pl-3">
+                                  <p>{item.responsiblePerson || "Not assigned"}</p>
+                                  <p className="break-all">{item.responsibleEmail || "No email"}</p>
+                                </div>
+                              </details>
                               <p className="mt-2 text-xs text-muted-foreground">Recommended reorder: {item.status === "Not Counted" ? "Count required" : (item.suggestedReorder ?? 0)} {item.unit || ""}</p>
                               <div className="mt-3 flex flex-wrap items-end gap-2 border-t pt-3">
                                 <InventoryCount action={saveInventoryCount} itemId={item.id} count={item.status === "Not Counted" ? null : item.current} disabled={!canManageClinicInventory || item.category === "Controlled Drugs"} />
