@@ -307,6 +307,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
       "Purchase URL": formText(formData, "purchaseUrl"),
       ...(optionalNumber(formData, "unitCost") !== undefined ? { "Typical Unit Cost": optionalNumber(formData, "unitCost") } : {}),
       "Track Lot / Expiration": formData.get("trackLot") === "on",
+        "Suspend Automatic Reorder": formData.get("suspendReorder") === "on",
       Notes: formText(formData, "notes"),
       Active: true,
     }, true);
@@ -340,6 +341,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
         "Purchase URL": formText(formData, "purchaseUrl"),
         "Typical Unit Cost": optionalNumber(formData, "unitCost") ?? null,
         "Track Lot / Expiration": formData.get("trackLot") === "on",
+        "Suspend Automatic Reorder": formData.get("suspendReorder") === "on",
         Notes: formText(formData, "notes"),
         Active: formData.get("active") === "on",
       }, true);
@@ -558,6 +560,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                     <label className="text-xs font-medium">Purchase URL<input name="purchaseUrl" type="url" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="text-xs font-medium">Typical unit cost<input name="unitCost" type="number" min="0" step="0.01" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="flex items-center gap-2 text-sm"><input name="trackLot" type="checkbox" /> Track lot / expiration</label>
+                    <label className="flex items-center gap-2 text-sm"><input name="suspendReorder" type="checkbox" /> Suspend automatic reorder</label>
                     <label className="text-xs font-medium sm:col-span-2">Notes<textarea name="notes" rows={2} placeholder="Optional notes about this supply" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <button className="w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white sm:col-span-2">Add supply</button>
                   </form>
@@ -566,11 +569,11 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
               {data.inventory.length ? (
                 <>
                   <InventorySearch />
-                  {data.inventory.some((item) => ["Low Stock","Out of Stock","Not Counted"].includes(item.status) || ["Requested","Ordered"].includes(item.reorderStatus)) && (
+                  {data.inventory.some((item) => (item.status === "Not Counted" || (!item.reorderSuspended && (item.suggestedReorder ?? 0) > 0 && ["Low Stock","Out of Stock"].includes(item.status))) || ["Requested","Ordered"].includes(item.reorderStatus)) && (
                     <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
                       <h3 className="font-bold text-amber-950">Needs Attention</h3>
                       <div className="mt-3 grid gap-2 md:grid-cols-2">
-                        {data.inventory.filter((item) => ["Low Stock","Out of Stock","Not Counted"].includes(item.status) || ["Requested","Ordered"].includes(item.reorderStatus)).map((item) => {
+                        {data.inventory.filter((item) => (item.status === "Not Counted" || (!item.reorderSuspended && (item.suggestedReorder ?? 0) > 0 && ["Low Stock","Out of Stock"].includes(item.status))) || ["Requested","Ordered"].includes(item.reorderStatus)).map((item) => {
                           const reorderActive = ["Requested","Ordered"].includes(item.reorderStatus);
                           return (
                             <div key={item.id} className="rounded-xl bg-white p-3">
@@ -638,7 +641,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                         </summary>
                         <div className="space-y-3 border-t p-3">
                           {categoryItems.map((item) => {
-                            const lowStock = ["Low Stock", "Out of Stock"].includes(item.status);
+                            const lowStock = !item.reorderSuspended && (item.suggestedReorder ?? 0) > 0 && ["Low Stock", "Out of Stock"].includes(item.status);
                             const reorderActive = ["Requested", "Ordered"].includes(item.reorderStatus);
                             return (
                               <div
@@ -693,6 +696,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                             </div>
                           )}
                         </div>
+                        {item.reorderSuspended && <p className="mt-2 text-xs text-muted-foreground">Automatic reordering suspended</p>}
                         {lowStock && !reorderActive && <p className="mt-3 text-xs font-semibold text-primary">Low count detected. A reorder request is needed.</p>}
             
                         {canManageClinicInventory && (
@@ -719,6 +723,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                               <label className="text-xs font-medium">Purchase URL<input name="purchaseUrl" type="url" defaultValue={item.purchaseUrl} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <label className="text-xs font-medium">Typical unit cost<input name="unitCost" type="number" min="0" step="0.01" defaultValue={item.unitCost ?? ""} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <label className="flex items-center gap-2 text-sm"><input name="trackLot" type="checkbox" defaultChecked={item.trackLotExpiration} /> Track lot / expiration</label>
+                    <label className="flex items-center gap-2 text-sm"><input name="suspendReorder" type="checkbox" defaultChecked={item.reorderSuspended} /> Suspend automatic reorder</label>
                               <label className="flex items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked /> Active</label>
                               <label className="text-xs font-medium sm:col-span-2">Notes<textarea name="notes" rows={2} defaultValue={item.notes} placeholder="Optional notes about this supply" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                           </InventoryItemEditor>
