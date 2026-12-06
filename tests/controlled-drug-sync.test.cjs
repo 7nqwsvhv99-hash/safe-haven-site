@@ -1,0 +1,7 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const load=()=>import('../netlify/functions/sync-controlled-drug-inventory.mjs');
+const row=(status,balance,expiry='2030-01-01',size=10)=>({fields:{'Bottle Status':status,'Current Bottle Balance (mL)':balance,'Bottle Size (mL)':size,'Expiration Date':expiry}});
+test('reserve excludes opened, expired, depleted bottles; volume includes eligible opened',async()=>{const {summarizeBottles}=await load();assert.deepEqual(summarizeBottles([row('Unopened',10),row('Opened',8.14),row('Depleted',-2),row('Unopened',10,'2020-01-01')],10,'2026-12-05'),{unopened:1,opened:1,openedVolume:8.14,total:18.14});});
+test('zero reserve is not a failed read',async()=>{const {summarizeBottles}=await load();assert.equal(summarizeBottles([row('Opened',4)],10,'2026-12-05').unopened,0);});
+test('reject invalid or empty source',async()=>{const {summarizeBottles}=await load();for(const rows of [[],[row('Unopened',8)],[row('Opened',-1)],[row('Unknown',5)],[row('Opened',5,'')]])assert.throws(()=>summarizeBottles(rows,10,'2026-12-05'));});
+test('stable snapshot offsets historical count without accumulating adjustments',async()=>{const {snapshotAdjustment}=await load();assert.deepEqual(snapshotAdjustment(13,2),{'Transaction Type':'Adjustment +','Quantity Change':11});assert.deepEqual(snapshotAdjustment(0,1),{'Transaction Type':'Adjustment -','Quantity Change':1});assert.deepEqual(snapshotAdjustment(2,2),{'Transaction Type':'Adjustment +','Quantity Change':0});});
