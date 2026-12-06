@@ -461,6 +461,22 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     revalidatePath("/portal/clinic");
   }
 
+  async function cancelClinicInventoryReorder(formData: FormData) {
+    "use server";
+    const current = await requirePortalRole("Clinic Team", "write");
+    const latest = await getClinicPortalData(current.email);
+    if (!latest.member && !current.isAdministrator) throw new Error("Not authorized.");
+    const itemId = formText(formData, "itemId");
+    const item = latest.inventory.find((entry) => entry.id === itemId);
+    if (!item || !["Requested", "Ordered"].includes(item.reorderStatus)) return;
+    await airtableUpdate(TABLES.inventory, itemId, {
+      "Suspend Automatic Reorder": true,
+      "Reorder Request Status": "Cancelled",
+      "Reorder Reason": (item.reorderReason || "") + "\nCancelled by " + (current.displayName || current.email) + " at " + new Date().toISOString() + ". No purchase required; automatic reordering suspended until re-enabled.",
+    }, true);
+    revalidatePath("/portal/clinic");
+  }
+
   async function resolveClinicInventoryReorder(formData: FormData) {
     "use server";
     const current = await requirePortalRole("Clinic Team", "write");
@@ -560,7 +576,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                     <label className="text-xs font-medium">Purchase URL<input name="purchaseUrl" type="url" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="text-xs font-medium">Typical unit cost<input name="unitCost" type="number" min="0" step="0.01" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="flex items-center gap-2 text-sm"><input name="trackLot" type="checkbox" /> Track lot / expiration</label>
-                    <label className="flex items-center gap-2 text-sm"><input name="suspendReorder" type="checkbox" /> Suspend automatic reorder</label>
+                    <label className="flex items-center gap-2 text-sm"><input name="suspendReorder" type="checkbox" /> Suspend automatic reorder (uncheck to resume)</label>
                     <label className="text-xs font-medium sm:col-span-2">Notes<textarea name="notes" rows={2} placeholder="Optional notes about this supply" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <button className="w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white sm:col-span-2">Add supply</button>
                   </form>
@@ -604,12 +620,16 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                                       <input type="hidden" name="itemId" value={item.id} />
                                       <button className="rounded-full border border-primary px-3 py-2 text-xs font-semibold text-primary">Resolved</button>
                                     </form>
+                                    <form action={cancelClinicInventoryReorder} className="flex items-end">
+                                      <input type="hidden" name="itemId" value={item.id} />
+                                      <button className="rounded-full border border-red-500 px-3 py-2 text-xs font-semibold text-red-700">Cancel</button>
+                                    </form>
                                   </>
                                 )}
                               </div>
                               {reorderActive && (
                                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                                  If an order arrives partially, record the quantity received and leave the reorder request unresolved until the remaining items arrive.
+                                  Use Resolved only after all supplies arrive. Cancel closes an unnecessary request, suspends automatic reordering and notifies the responsible person.
                                 </p>
                               )}
                             </div>
@@ -687,9 +707,13 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                                       <input type="hidden" name="itemId" value={item.id} />
                                       <button className="rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary">Resolved</button>
                                     </form>
+                                    <form action={cancelClinicInventoryReorder} className="flex items-end">
+                                      <input type="hidden" name="itemId" value={item.id} />
+                                      <button className="rounded-full border border-red-500 px-3 py-2 text-xs font-semibold text-red-700">Cancel</button>
+                                    </form>
                                   </div>
                                   <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                                    If an order arrives partially, record the quantity received and leave the reorder request unresolved until the remaining items arrive.
+                                    Use Resolved only after all supplies arrive. Cancel closes an unnecessary request, suspends automatic reordering and notifies the responsible person.
                                   </p>
                                 </div>
                               )}
