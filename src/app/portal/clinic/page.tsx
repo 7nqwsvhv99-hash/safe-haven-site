@@ -594,8 +594,8 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                 <>
                   <InventorySearch />
                   {data.inventory.some((item) => (item.status === "Not Counted" || (!item.reorderSuspended && (item.suggestedReorder ?? 0) > 0 && ["Low Stock","Out of Stock"].includes(item.status))) || ["Requested","Ordered"].includes(item.reorderStatus)) && (
-                    <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                      <h3 className="font-bold text-amber-950">Needs Attention</h3>
+                    <details open data-clinic-inventory-attention className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                      <summary className="cursor-pointer font-bold text-amber-950">Needs Attention</summary>
                       <div className="mt-3 grid gap-2 md:grid-cols-2">
                         {data.inventory.filter((item) => (item.status === "Not Counted" || (!item.reorderSuspended && (item.suggestedReorder ?? 0) > 0 && ["Low Stock","Out of Stock"].includes(item.status))) || ["Requested","Ordered"].includes(item.reorderStatus)).map((item) => {
                           const reorderActive = ["Requested","Ordered"].includes(item.reorderStatus);
@@ -651,9 +651,9 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                           );
                         })}
                       </div>
-                    </section>
+                    </details>
                   )}
-                  <details className="mb-5 rounded-2xl border bg-white">
+                  <details data-clinic-inventory-quick-count className="mb-5 rounded-2xl border bg-white">
                     <summary className="cursor-pointer px-4 py-4 font-semibold text-primary">Quick Count</summary>
                     <div className="border-t p-4">
                       <p className="mb-4 text-sm text-muted-foreground">Use this compact view for a physical count. Counts save automatically when you leave the field or press Enter.</p>
