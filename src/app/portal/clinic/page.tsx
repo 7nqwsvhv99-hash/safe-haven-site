@@ -7,9 +7,21 @@ import { ArrowLeft, CalendarCheck, CalendarPlus, ClipboardCheck, Boxes, Megaphon
 import { VeterinarianDateForm } from "./veterinarian-date-form";
 import { TrainingResourceSections } from "./training-resource-sections";
 import { ClinicShiftNoteForm } from "./clinic-shift-note-form";
+import { InventoryCount } from "./inventory-count";
 import { InventorySearch } from "./inventory-search";
 import { requirePortalRole, getClinicPortalData, airtableCreate, airtableUpdate, airtableList, airtableDelete, TABLES } from "@/lib/portal";
 
+
+const CLINIC_CATEGORIES = ["Surgery & Sterilization","Surgical Instruments","Anesthesia & Airway","Medications","Controlled Drugs","Vaccines, Diagnostics & Preventive Care","Recovery & Patient Care","Cleaning & PPE","General & Administrative Supplies"];
+function inventoryConfig(form: FormData) {
+  const category = formText(form, "category");
+  const point = optionalNumber(form, "reorderPoint");
+  const target = optionalNumber(form, "targetQuantity");
+  if (!CLINIC_CATEGORIES.includes(category)) throw new Error("Select a clinic category.");
+  if (point === undefined || target === undefined || point < 0 || target < 0 || (target === 0 ? point !== 0 : point >= target)) throw new Error("Reorder point must be below target, or both must be zero.");
+  const controlled = category === "Controlled Drugs";
+  return {Category: category, "Reorder Point": point, "Target Quantity": target, "Responsible Person": controlled ? "Dulce Coulson" : "Sam Smith", "Responsible Email": controlled ? "dulcecoulson@yahoo.com" : "sa7smith@msn.com"};
+}
 
 function formatClinicTime(value: string) {
   if (!value || !/^\d{2}:\d{2}$/.test(value)) return "";
@@ -281,22 +293,28 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     const itemName = formText(formData, "itemName");
     if (!itemName) return;
 
-    await airtableCreate(TABLES.inventory, {
+    const config = inventoryConfig(formData);
+    const initialRaw = formText(formData, "initialCount");
+    const initial = optionalNumber(formData, "initialCount");
+    if (initialRaw && (initial === undefined || initial < 0)) throw new Error("Enter a nonnegative initial count.");
+    if (config.Category === "Controlled Drugs" && initialRaw) throw new Error("Controlled drug counts must originate in ClinicDay.");
+    const created = await airtableCreate(TABLES.inventory, {
       "Item Name": itemName,
       Area: "Clinic",
-      Category: formText(formData, "category") || "Other",
+      ...inventoryConfig(formData),
       "Unit of Measure": formText(formData, "unit"),
-      ...(optionalNumber(formData, "reorderPoint") !== undefined ? { "Reorder Point": optionalNumber(formData, "reorderPoint") } : {}),
-      ...(optionalNumber(formData, "targetQuantity") !== undefined ? { "Target Quantity": optionalNumber(formData, "targetQuantity") } : {}),
       "Preferred Vendor": formText(formData, "vendor"),
       "Purchase URL": formText(formData, "purchaseUrl"),
       ...(optionalNumber(formData, "unitCost") !== undefined ? { "Typical Unit Cost": optionalNumber(formData, "unitCost") } : {}),
-      "Responsible Person": formText(formData, "responsiblePerson") || current.displayName,
-      "Responsible Email": formText(formData, "responsibleEmail") || current.email,
       "Track Lot / Expiration": formData.get("trackLot") === "on",
       Notes: formText(formData, "notes"),
       Active: true,
     }, true);
+    if (!created) throw new Error("Supply creation failed.");
+    if (initial !== undefined) {
+      await airtableCreate(TABLES.inventoryTransactions, {Item: [created.id], "Date / Time": new Date().toISOString(), "Transaction Type": "Adjustment +", "Quantity Change": initial, "Entered By": current.displayName || current.email, Notes: "Opening physical count entered when adding clinic supply."});
+      await airtableUpdate(TABLES.inventory, created.id, {"Last Counted At": new Date().toISOString(), "Last Counted By": current.displayName || current.email});
+    }
 
     revalidatePath("/portal/clinic");
   }
@@ -316,15 +334,11 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     try {
       await airtableUpdate(TABLES.inventory, itemId, {
         "Item Name": itemName,
-        Category: formText(formData, "category") || "Other",
+        ...inventoryConfig(formData),
         "Unit of Measure": formText(formData, "unit"),
-        "Reorder Point": optionalNumber(formData, "reorderPoint") ?? null,
-        "Target Quantity": optionalNumber(formData, "targetQuantity") ?? null,
         "Preferred Vendor": formText(formData, "vendor"),
         "Purchase URL": formText(formData, "purchaseUrl"),
         "Typical Unit Cost": optionalNumber(formData, "unitCost") ?? null,
-        "Responsible Person": formText(formData, "responsiblePerson"),
-        "Responsible Email": formText(formData, "responsibleEmail"),
         "Track Lot / Expiration": formData.get("trackLot") === "on",
         Notes: formText(formData, "notes"),
         Active: formData.get("active") === "on",
@@ -373,10 +387,10 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     const itemId = String(formData.get("itemId") || "");
     const countRaw = String(formData.get("count") || "").trim();
     const item = latest.inventory.find((entry) => entry.id === itemId);
-    if (!item || !countRaw) return;
+    if (!item || !countRaw || item.category === "Controlled Drugs") throw new Error("Count cannot be saved. Controlled drugs are maintained in ClinicDay.");
 
     const newCount = Number(countRaw);
-    if (!Number.isFinite(newCount) || newCount < 0) return;
+    if (!Number.isFinite(newCount) || newCount < 0) throw new Error("Enter a valid nonnegative count.");
 
     const existingCount = item.current ?? 0;
     const delta = newCount - existingCount;
@@ -412,7 +426,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
       "Reorder Request Status": "Requested",
       "Reorder Requested At": new Date().toISOString(),
       "Reorder Requested By": current.displayName || current.email,
-      "Reorder Reason": `Manual reorder request from Clinic Team Portal. Current count: ${item.current ?? "not counted"} ${item.unit || ""}. Reorder point: ${item.reorderPoint ?? "not set"}. Suggested reorder: ${item.suggestedReorder ?? "not set"}.`,
+      "Reorder Reason": `Manual reorder request from Clinic Team Portal. Current count: ${item.current ?? "not counted"} ${item.unit || ""}. Reorder point: ${item.reorderPoint ?? "not set"}. Recommended reorder: ${item.suggestedReorder ?? "not set"}.`,
       "Reorder Notification Sent": false,
     });
 
@@ -427,7 +441,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
     const itemId = formText(formData, "itemId");
     const quantity = optionalNumber(formData, "quantity");
     const item = latest.inventory.find((entry) => entry.id === itemId);
-    if (!item || quantity === undefined || quantity <= 0) return;
+    if (!item || item.category === "Controlled Drugs" || quantity === undefined || quantity <= 0) return;
 
     await airtableCreate(TABLES.inventoryTransactions, {
       Item: [itemId],
@@ -531,19 +545,18 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                   <summary className="cursor-pointer font-semibold text-primary">+ Add a supply</summary>
                   <form action={addClinicInventoryItem} className="mt-4 grid gap-3 sm:grid-cols-2">
                     <label className="text-xs font-medium">Supply name<input name="itemName" required placeholder="e.g. Sterile gauze sponges" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                    <label className="text-xs font-medium">Category<select name="category" defaultValue="Other" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
-                      {["Surgical Instruments","Surgery & Sterilization","Anesthesia, Medications & Airway","Vaccines, Testing & Preventive Care","Recovery & Patient Care","Cleaning, PPE & General Supplies","Other"].map((category)=><option key={category}>{category}</option>)}
+                    <label className="text-xs font-medium">Category<select name="category" defaultValue="Surgery & Sterilization" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
+                      {CLINIC_CATEGORIES.map((category)=><option key={category}>{category}</option>)}
                     </select></label>
                     <label className="text-xs font-medium">Unit of measure<input name="unit" placeholder="e.g. box, dose, each" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <div className="grid grid-cols-2 gap-3">
-                      <label className="text-xs font-medium">Reorder point<input name="reorderPoint" type="number" min="0" step="0.01" placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                      <label className="text-xs font-medium">Target quantity<input name="targetQuantity" type="number" min="0" step="0.01" placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                      <label className="text-xs font-medium">Reorder point<input name="reorderPoint" required type="number" min="0" step="0.01" placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                      <label className="text-xs font-medium">Target quantity<input name="targetQuantity" required type="number" min="0" step="0.01" placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     </div>
+                    <label className="text-xs font-medium">Current count (optional)<input name="initialCount" type="number" min="0" step="0.01" placeholder="Blank if unknown; 0 if none" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="text-xs font-medium">Preferred vendor<input name="vendor" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="text-xs font-medium">Purchase URL<input name="purchaseUrl" type="url" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="text-xs font-medium">Typical unit cost<input name="unitCost" type="number" min="0" step="0.01" placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                    <label className="text-xs font-medium">Responsible person<input name="responsiblePerson" defaultValue={context.displayName} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                    <label className="text-xs font-medium">Responsible email<input name="responsibleEmail" type="email" defaultValue={context.email} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <label className="flex items-center gap-2 text-sm"><input name="trackLot" type="checkbox" /> Track lot / expiration</label>
                     <label className="text-xs font-medium sm:col-span-2">Notes<textarea name="notes" rows={2} placeholder="Optional notes about this supply" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                     <button className="w-fit rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white sm:col-span-2">Add supply</button>
@@ -568,16 +581,9 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                                 </div>
                                 <span className="text-sm font-bold">{item.current ?? "—"}</span>
                               </div>
-                              <p className="mt-2 text-xs text-muted-foreground">Recommended reorder: {item.suggestedReorder ?? 0} {item.unit || ""}</p>
+                              <p className="mt-2 text-xs text-muted-foreground">Recommended reorder: {item.status === "Not Counted" ? "Count required" : (item.suggestedReorder ?? 0)} {item.unit || ""}</p>
                               <div className="mt-3 flex flex-wrap items-end gap-2 border-t pt-3">
-                                <form action={saveInventoryCount} className="flex items-end gap-2">
-                                  <input type="hidden" name="itemId" value={item.id} />
-                                  <label className="text-xs font-medium">
-                                    Current count
-                                    <input name="count" type="number" min="0" step="1" defaultValue={item.current ?? ""} className="mt-1 w-24 rounded-lg border bg-white px-3 py-2 text-sm" />
-                                  </label>
-                                  <button className="rounded-full border border-primary px-3 py-2 text-xs font-semibold text-primary">Save</button>
-                                </form>
+                                <InventoryCount action={saveInventoryCount} itemId={item.id} count={item.status === "Not Counted" ? null : item.current} disabled={!canManageClinicInventory || item.category === "Controlled Drugs"} />
                                 {!reorderActive && (
                                   <form action={requestInventoryReorder} className="flex items-end">
                                     <input type="hidden" name="itemId" value={item.id} />
@@ -612,25 +618,17 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                   <details className="mb-5 rounded-2xl border bg-white">
                     <summary className="cursor-pointer px-4 py-4 font-semibold text-primary">Quick Count</summary>
                     <div className="border-t p-4">
-                      <p className="mb-4 text-sm text-muted-foreground">Use this compact view for a physical count. Enter counts and save each item as you go.</p>
+                      <p className="mb-4 text-sm text-muted-foreground">Use this compact view for a physical count. Counts save automatically when you leave the field or press Enter.</p>
                       <div className="space-y-2">
                         {data.inventory.map((item) => (
-                          <form key={item.id} action={saveInventoryCount} className="grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-[1fr_auto_auto] sm:items-center">
-                            <input type="hidden" name="itemId" value={item.id} />
-                            <div>
-                              <p className="font-medium">{item.name}</p>
-                              <p className="text-xs text-muted-foreground">{item.category || "Other"}{item.lastCountedAt ? ` · Last counted ${formatDate(item.lastCountedAt)}` : ""}</p>
-                            </div>
-                            <input name="count" type="number" min="0" step="1" defaultValue={item.current ?? ""} className="w-28 rounded-lg border bg-white px-3 py-2 text-sm" />
-                            <button className="rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary">Save</button>
-                          </form>
+                          <div key={item.id} className="grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-[1fr_auto]"><div><p className="font-medium">{item.name}</p><p className="text-xs text-muted-foreground">{item.category}</p></div><InventoryCount action={saveInventoryCount} itemId={item.id} count={item.status === "Not Counted" ? null : item.current} disabled={!canManageClinicInventory || item.category === "Controlled Drugs"} /></div>
                         ))}
                       </div>
                     </div>
                   </details>
                   <div className="space-y-3">
-                  {["Surgical Instruments","Surgery & Sterilization","Anesthesia, Medications & Airway","Vaccines, Testing & Preventive Care","Recovery & Patient Care","Cleaning, PPE & General Supplies","Other"].map((category) => {
-                    const categoryItems = data.inventory.filter((item) => (item.category || "Other") === category);
+                  {CLINIC_CATEGORIES.map((category) => {
+                    const categoryItems = data.inventory.filter((item) => (item.category || "Uncategorized") === category);
                     if (!categoryItems.length) return null;
                     return (
                       <details key={category} name="clinic-inventory-categories" data-clinic-inventory-category className="rounded-2xl border bg-white">
@@ -661,18 +659,11 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                           </div>
                           <div className="text-left sm:text-right">
                             <p className="text-lg font-bold">{item.current ?? "—"}</p>
-                            <p className="text-xs text-muted-foreground">Reorder at {item.reorderPoint ?? "—"} · Target {item.target ?? "—"} · Recommend {item.suggestedReorder ?? 0}</p>
+                            <p className="text-xs text-muted-foreground">Reorder at {item.reorderPoint ?? "—"} · Target {item.target ?? "—"} · Recommend {item.status === "Not Counted" ? "Count required" : (item.suggestedReorder ?? 0)}</p>
                           </div>
                         </div>
                         <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto]">
-                          <form action={saveInventoryCount} className="flex flex-wrap items-end gap-2">
-                            <input type="hidden" name="itemId" value={item.id} />
-                            <label className="text-xs font-medium">
-                              Current count
-                              <input name="count" type="number" min="0" step="1" defaultValue={item.current ?? ""} placeholder="Enter count" className="mt-1 w-28 rounded-lg border bg-white px-3 py-2 text-sm" />
-                            </label>
-                            <button className="rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary">Save count</button>
-                          </form>
+                          <InventoryCount action={saveInventoryCount} itemId={item.id} count={item.status === "Not Counted" ? null : item.current} disabled={!canManageClinicInventory || item.category === "Controlled Drugs"} />
                           {canRequestClinicReorder && (
                             <div className="flex flex-wrap items-end justify-end gap-2">
                               <form action={requestInventoryReorder} className="flex items-end">
@@ -716,19 +707,17 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                           }>
                               <input type="hidden" name="itemId" value={item.id} />
                               <label className="text-xs font-medium">Supply name<input name="itemName" required defaultValue={item.name} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                              <label className="text-xs font-medium">Category<select name="category" defaultValue={item.category || "Other"} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
-                                {["Surgical Instruments","Surgery & Sterilization","Anesthesia, Medications & Airway","Vaccines, Testing & Preventive Care","Recovery & Patient Care","Cleaning, PPE & General Supplies","Other"].map((category)=><option key={category}>{category}</option>)}
+                              <label className="text-xs font-medium">Category<select name="category" defaultValue={item.category || "Uncategorized"} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5">
+                                {CLINIC_CATEGORIES.map((category)=><option key={category}>{category}</option>)}
                               </select></label>
                               <label className="text-xs font-medium">Unit of measure<input name="unit" defaultValue={item.unit} placeholder="e.g. box, dose, each" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <div className="grid grid-cols-2 gap-3">
-                                <label className="text-xs font-medium">Reorder point<input name="reorderPoint" type="number" min="0" step="0.01" defaultValue={item.reorderPoint ?? ""} placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                                <label className="text-xs font-medium">Target quantity<input name="targetQuantity" type="number" min="0" step="0.01" defaultValue={item.target ?? ""} placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                                <label className="text-xs font-medium">Reorder point<input name="reorderPoint" required type="number" min="0" step="0.01" defaultValue={item.reorderPoint ?? ""} placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
+                                <label className="text-xs font-medium">Target quantity<input name="targetQuantity" required type="number" min="0" step="0.01" defaultValue={item.target ?? ""} placeholder="0" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               </div>
                               <label className="text-xs font-medium">Preferred vendor<input name="vendor" defaultValue={item.vendor} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <label className="text-xs font-medium">Purchase URL<input name="purchaseUrl" type="url" defaultValue={item.purchaseUrl} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <label className="text-xs font-medium">Typical unit cost<input name="unitCost" type="number" min="0" step="0.01" defaultValue={item.unitCost ?? ""} placeholder="Optional" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                              <label className="text-xs font-medium">Responsible person<input name="responsiblePerson" defaultValue={item.responsiblePerson} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
-                              <label className="text-xs font-medium">Responsible email<input name="responsibleEmail" type="email" defaultValue={item.responsibleEmail} className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
                               <label className="flex items-center gap-2 text-sm"><input name="trackLot" type="checkbox" defaultChecked={item.trackLotExpiration} /> Track lot / expiration</label>
                               <label className="flex items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked /> Active</label>
                               <label className="text-xs font-medium sm:col-span-2">Notes<textarea name="notes" rows={2} defaultValue={item.notes} placeholder="Optional notes about this supply" className="mt-1 w-full rounded-xl border bg-white px-3 py-2.5" /></label>
