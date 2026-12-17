@@ -553,7 +553,7 @@ export default async function ClinicPortalPage({ searchParams }: { searchParams:
                   Training Resources
                 </Link>
               )}
-              {(context.isAdministrator || context.roles.some((role) => ["Staff", "Volunteer Coordinator", "Shelter Manager", "Executive Director"].includes(role))) && (
+              {(context.isAdministrator || context.roles.some((role) => ["Clinic Scheduler", "Staff", "Volunteer Coordinator", "Shelter Manager", "Executive Director"].includes(role))) && (
                 <Link href="/portal/clinic/surgical-capacity" className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-primary/90">
                   <CalendarCheck className="h-5 w-5" />
                   Surgical Capacity Planner

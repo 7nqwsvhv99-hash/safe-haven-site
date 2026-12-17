@@ -12,7 +12,7 @@ import {
   PortalRole,
 } from "@/lib/portal";
 
-const portalRoles: PortalRole[] = ["Volunteer", "Foster", "Clinic Team", "Staff", "Medical", "Volunteer Coordinator", "Board", "Administrator"];
+const portalRoles: PortalRole[] = ["Volunteer", "Foster", "Clinic Team", "Clinic Scheduler", "Staff", "Medical", "Volunteer Coordinator", "Board", "Administrator"];
 
 export default async function PortalAccessPage() {
   await requireAdministratorOrBoard();
