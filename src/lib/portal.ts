@@ -19,7 +19,7 @@ const TABLES = new Proxy({} as Record<TableKey,string>, { get: (_target,key) => 
   return value;
 } });
 
-export type PortalRole = "Volunteer" | "Foster" | "Clinic Team" | "Staff" | "Medical" | "Volunteer Coordinator" | "Shelter Manager" | "Executive Director" | "Board" | "Administrator";
+export type PortalRole = "Volunteer" | "Foster" | "Clinic Team" | "Clinic Scheduler" | "Staff" | "Medical" | "Volunteer Coordinator" | "Shelter Manager" | "Executive Director" | "Board" | "Administrator";
 
 type AirtableRecord = {
   id: string;
