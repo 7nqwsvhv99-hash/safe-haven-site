@@ -1,3 +1,4 @@
+import { HighlightGroup } from "@/components/highlight-group"
 import { clinicVolunteerRoles } from "@/lib/clinic-volunteer-roles"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -42,7 +43,7 @@ export default function VolunteerPage() {
           <p className="text-center text-muted-foreground mx-auto mb-12 md:whitespace-nowrap">
             Explore hands-on animal care, events, transportation, creative work, and behind-the-scenes support.
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <HighlightGroup label="Volunteer Opportunities" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {volunteerRoles.map((role) => (
               <Link
                 key={role.title}
@@ -61,7 +62,7 @@ export default function VolunteerPage() {
                 </Card>
               </Link>
             ))}
-          </div>
+          </HighlightGroup>
         </div>
       </section>
 
