@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react"
 
 type ClinicImpactData = {
   year: number
@@ -35,6 +35,19 @@ export function ClinicImpactCarousel() {
   const [impact, setImpact] = useState<ClinicImpactData>(FALLBACK_2026)
   const [activeIndex, setActiveIndex] = useState(0)
   const [paused, setPaused] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(true)
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const update = () => setReducedMotion(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
+
+  const autoRotating = !paused && !hovered && !focused && !reducedMotion
 
   useEffect(() => {
     let active = true
@@ -88,13 +101,13 @@ export function ClinicImpactCarousel() {
   )
 
   useEffect(() => {
-    if (paused) return
+    if (!autoRotating) return
     const timer = window.setInterval(() => {
       setActiveIndex((current) => (current + 1) % slides.length)
     }, 3800)
 
     return () => window.clearInterval(timer)
-  }, [paused, slides.length])
+  }, [autoRotating, slides.length])
 
   function goTo(index: number) {
     setActiveIndex((index + slides.length) % slides.length)
@@ -112,13 +125,15 @@ export function ClinicImpactCarousel() {
 
         <div
           className="relative mx-auto w-full max-w-[820px] overflow-hidden rounded-3xl border bg-white shadow-sm"
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() => setPaused(false)}
-          onFocusCapture={() => setPaused(true)}
-          onBlurCapture={() => setPaused(false)}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          onFocusCapture={() => setFocused(true)}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
+          }}
         >
           <div className="min-h-[135px] md:min-h-[150px] flex items-center justify-center px-8 py-3 md:px-16 md:py-4">
-            <div className="text-center max-w-3xl" aria-live="polite">
+            <div className="text-center max-w-3xl" aria-live={autoRotating ? "off" : "polite"}>
               <div className="text-6xl md:text-8xl font-bold tracking-tight text-primary">
                 {slides[activeIndex].value}
               </div>
@@ -154,13 +169,26 @@ export function ClinicImpactCarousel() {
                 aria-label={`Show ${slide.label}`}
                 aria-current={index === activeIndex ? "true" : undefined}
                 onClick={() => goTo(index)}
-                className={`h-2.5 rounded-full transition-all ${
+                className={`h-2.5 rounded-full transition-all motion-reduce:transition-none ${
                   index === activeIndex ? "w-7 bg-primary" : "w-2.5 bg-primary/25 hover:bg-primary/45"
                 }`}
               />
             ))}
           </div>
         </div>
+
+        {!reducedMotion && (
+          <div className="mx-auto mt-3 flex max-w-[820px] justify-end">
+            <button
+              type="button"
+              onClick={() => setPaused((current) => !current)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700"
+            >
+              {paused ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : <Pause className="h-3.5 w-3.5" aria-hidden="true" />}
+              {paused ? "Resume statistics" : "Pause statistics"}
+            </button>
+          </div>
+        )}
 
         <p className="mt-2 text-center text-xs leading-relaxed text-muted-foreground">
           Figures update from Safe Haven&apos;s ClinicDay records. Savings figures are estimates based on Safe Haven pricing and full-service veterinary comparison benchmarks.
