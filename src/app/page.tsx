@@ -1,3 +1,4 @@
+import { HighlightGroup } from "@/components/highlight-group"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -112,7 +113,7 @@ export default function HomePage() {
           <h2 className="text-3xl md:text-4xl font-bold text-center mb-12">
             Ways To Get Involved
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+          <HighlightGroup label="Ways To Get Involved" className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
             <Card className="home-involvement-glow-card p-6 md:p-8 text-center space-y-4">
               <div className="flex justify-center">
                 <Heart className="h-12 w-12 text-primary" />
@@ -158,7 +159,7 @@ export default function HomePage() {
                 </Button>
               </div>
             </Card>
-          </div>
+          </HighlightGroup>
         </div>
       </section>
 

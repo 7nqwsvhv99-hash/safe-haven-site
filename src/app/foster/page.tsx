@@ -1,3 +1,4 @@
+import { HighlightGroup } from "@/components/highlight-group"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -100,12 +101,12 @@ export default function FosterPage() {
       <section className="section-padding bg-slate-50">
         <div className="container-custom">
           <div className="max-w-3xl mx-auto text-center mb-12"><h2 className="text-3xl md:text-4xl font-bold mb-4">What to Expect</h2><p className="text-muted-foreground">We want foster families to understand the commitment before accepting a placement and to have the practical support needed to care for the animal.</p></div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <HighlightGroup label="What to Expect" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card className="soft-gray-glow-card relative p-6 space-y-3 h-full"><h3 className="font-bold text-xl">Food &amp; Supplies Provided</h3><p className="text-muted-foreground">Safe Haven provides the food, supplies, medications, crates, bedding, toys, and other items needed for each foster placement.</p></Card>
             <Card className="soft-gray-glow-card relative p-6 space-y-3 h-full"><h3 className="font-bold text-xl">Veterinary Care Covered</h3><p className="text-muted-foreground">Safe Haven covers medical expenses for foster animals. If you need to buy something for your foster in a pinch, save the receipt and Safe Haven will reimburse you. Contact Safe Haven before arranging non-emergency veterinary care.</p></Card>
             <Card className="soft-gray-glow-card relative p-6 space-y-3 h-full"><h3 className="font-bold text-xl">After-Hours Support</h3><p className="text-muted-foreground">Foster families receive direct after-hours contact information and an emergency veterinary plan based on where they live.</p></Card>
             <Card className="soft-gray-glow-card relative p-6 space-y-3 h-full"><h3 className="font-bold text-xl">Expectations Discussed Up Front</h3><p className="text-muted-foreground">Some placements are short and others last several weeks or longer. We will discuss the animal's needs and expected commitment before placement.</p></Card>
-          </div>
+          </HighlightGroup>
         </div>
       </section>
 

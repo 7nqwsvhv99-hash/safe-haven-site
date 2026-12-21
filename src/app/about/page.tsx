@@ -1,3 +1,4 @@
+import { HighlightGroup } from "@/components/highlight-group"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -173,7 +174,7 @@ export default function AboutPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl">
+          <HighlightGroup label="Powered by Our Community" containerClassName="max-w-6xl" className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl">
             {communityWork.map(({ title, description, icon: Icon }) => (
               <Card key={title} className="community-card relative p-7 md:p-8 space-y-5 h-full">
                 <div className="h-12 w-12 rounded-2xl bg-primary/10 flex items-center justify-center">
@@ -185,7 +186,7 @@ export default function AboutPage() {
                 </div>
               </Card>
             ))}
-          </div>
+          </HighlightGroup>
         </div>
       </section>
 
