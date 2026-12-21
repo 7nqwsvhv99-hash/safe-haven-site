@@ -1,3 +1,4 @@
+import { HighlightGroup } from "@/components/highlight-group"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Heart, ShoppingBag, Wallet, Mail, MapPin, Stethoscope, PackageOpen, PawPrint, Gift, Landmark, Building2, FileHeart } from "lucide-react"
@@ -328,7 +329,7 @@ export default function DonatePage() {
               Some gifts need a little more coordination. Safe Haven can help you get started.
             </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <HighlightGroup label="More Ways to Give" className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <Card className="home-involvement-glow-card p-7 space-y-4">
               <Building2 className="h-10 w-10 text-primary" />
               <h3 className="font-bold text-xl">Employer Matching</h3>
@@ -350,7 +351,7 @@ export default function DonatePage() {
                 You may choose to include Safe Haven in a will, trust, beneficiary designation, or other estate plan. Contact us for organization information and consult your advisor for legal or tax guidance.
               </p>
             </Card>
-          </div>
+          </HighlightGroup>
           <div className="text-center mt-8">
             <Button asChild variant="outline" size="lg">
               <a href="mailto:safehaven1471@gmail.com?subject=Giving%20to%20Safe%20Haven">Contact Safe Haven About Giving</a>
