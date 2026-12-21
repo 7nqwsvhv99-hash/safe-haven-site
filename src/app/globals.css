@@ -313,3 +313,25 @@
     transform: none;
   }
 }
+
+
+/* Accessible controls for decorative card highlights. Restore normal styling
+   when stopped; reduced-motion visitors never see the continuous animation. */
+[data-highlights-paused="true"] :is(.home-involvement-glow-card, .community-card, .soft-gray-glow-card, .volunteer-role-glow-card) {
+  animation: none;
+  transition: none;
+}
+
+/* Volunteer cards are nested in links, so stagger the grid's link children. */
+[data-highlight-grid] > :nth-child(2) > .volunteer-role-glow-card { animation-delay: 3.33s; }
+[data-highlight-grid] > :nth-child(3) > .volunteer-role-glow-card { animation-delay: 6.66s; }
+[data-highlight-grid] > :nth-child(4) > .volunteer-role-glow-card { animation-delay: 9.99s; }
+[data-highlight-grid] > :nth-child(5) > .volunteer-role-glow-card { animation-delay: 13.32s; }
+[data-highlight-grid] > :nth-child(6) > .volunteer-role-glow-card { animation-delay: 16.65s; }
+[data-highlight-grid] > :nth-child(7) > .volunteer-role-glow-card { animation-delay: 19.98s; }
+[data-highlight-grid] > :nth-child(8) > .volunteer-role-glow-card { animation-delay: 23.31s; }
+[data-highlight-grid] > :nth-child(9) > .volunteer-role-glow-card { animation-delay: 26.64s; }
+
+/* Event alerts retain their visible static border and status text; their
+   decorative pulse ends within five seconds. */
+.event-notice-glow { animation-iteration-count: 1; }
